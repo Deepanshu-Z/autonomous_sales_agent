@@ -79,7 +79,7 @@ def create_dynamic_qr_code(
     teacher: Optional[str] = None,
     days: Optional[str] = None,
     student_name: Optional[str] = None,
-    close_by_minutes: int = 1440,
+    close_by: Optional[int] = None,
     client: Optional[razorpay.Client] = None,
 ) -> Dict[str, Any]:
     """
@@ -104,7 +104,8 @@ def create_dynamic_qr_code(
         timing: Selected batch timing (e.g. '5:00 PM to 6:00 PM').
         teacher: Selected instructor name (e.g. 'Ms. Madhuri').
         student_name: Student name if known.
-        close_by_minutes: Minutes until QR code expires (default: 1440 mins / 24 hours). Must be >= 2 mins.
+        close_by: Unix timestamp (seconds) when the QR code closes, e.g. int(time.time()) + 24 * 60 * 60.
+            Must be >= 2 minutes ahead (an earlier value is raised to that). None = the QR never closes.
         client: Optional pre-configured razorpay.Client instance.
 
     Returns:
@@ -186,10 +187,9 @@ def create_dynamic_qr_code(
         "notes": embedded_notes,
     }
 
-    if close_by_minutes > 0:
-        # Razorpay single_use close_by must be between 2 minutes and 45 days
-        effective_minutes = max(2, close_by_minutes)
-        payload["close_by"] = int(time.time()) + (effective_minutes * 60)
+    if close_by:
+        # Razorpay `close_by`: Unix timestamp (seconds) when the QR closes; must be at least 2 minutes ahead
+        payload["close_by"] = max(int(close_by), int(time.time()) + 120)
 
     # 5. Execute API call through Razorpay SDK
     rzp_client = client or get_razorpay_client()
@@ -204,7 +204,8 @@ def create_dynamic_qr_code(
     status = response.get("status")
 
     logger.info(
-        f"[razorpay_service] Dynamic QR code created: id={qr_id}, amount_paise={paise}, status={status}"
+        f"[razorpay_service] Dynamic QR code created: id={qr_id}, amount_paise={paise}, status={status}, "
+        f"close_by={response.get('close_by')}"
     )
 
     return {
@@ -235,7 +236,7 @@ async def create_dynamic_qr_code_async(
     teacher: Optional[str] = None,
     days: Optional[str] = None,
     student_name: Optional[str] = None,
-    close_by_minutes: int = 1440,
+    close_by: Optional[int] = None,
     client: Optional[razorpay.Client] = None,
 ) -> Dict[str, Any]:
     """Non-blocking async wrapper to generate dynamic UPI QR code via worker thread pool."""
@@ -253,7 +254,7 @@ async def create_dynamic_qr_code_async(
         teacher=teacher,
         days=days,
         student_name=student_name,
-        close_by_minutes=close_by_minutes,
+        close_by=close_by,
         client=client,
     )
 
@@ -348,9 +349,6 @@ async def translate_text_to_language(text: str, target_language: str) -> str:
     """
     if not target_language or not text:
         return text
-    clean_lang = target_language.strip().lower()
-    if any(k in clean_lang for k in ["english", "hinglish", "latin"]):
-        return text
 
     try:
         from langchain_openai import ChatOpenAI
@@ -364,9 +362,10 @@ async def translate_text_to_language(text: str, target_language: str) -> str:
             f"You are a native translator for WhatsApp customer messages. Translate the provided message into {target_language}.\n"
             "STRICT RULES:\n"
             "1. Maintain the exact meaning, polite tone, line breaks, and all emojis.\n"
-            "2. Keep course names (e.g. Kathak, Yoga), timing numbers, and transaction IDs (e.g. pay_...) UNTOUCHED.\n"
+            "2. Keep course names (e.g. Kathak, Yoga), timing numbers, ₹ amounts, links, emails, phone numbers and transaction IDs (e.g. pay_...) UNTOUCHED.\n"
             "3. Use standard WhatsApp bold formatting (*text*).\n"
-            "4. Output ONLY the translated message, nothing else."
+            "4. Write in the script the target language names (e.g. Devanagari for Hindi; the English alphabet for Hinglish or 'Latin script').\n"
+            "5. Output ONLY the translated message, nothing else."
         )
         resp = await llm.ainvoke([
             SystemMessage(content=system_prompt),

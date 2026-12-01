@@ -8,6 +8,7 @@ Loads data/languages.json to dynamically provide:
 """
 
 import os
+import re
 import json
 from typing import Dict, Any, List, Optional
 
@@ -107,6 +108,50 @@ def match_language(text: str) -> Optional[str]:
             return lang.get("name")
 
     return None
+
+
+_LATIN_LANG_MARKERS = ("english", "hinglish", "latin", "roman")
+_NATIVE_LANG_MARKERS = (
+    "devanagari", "hindi", "marathi", "tamil", "telugu", "kannada", "malayalam",
+    "bengali", "gujarati", "punjabi", "odia", "urdu", "arabic",
+)
+
+
+def reply_language(language: Optional[str]) -> Optional[str]:
+    """The language + script replies must be written in, or None when unknown.
+    Any Devanagari language is answered in Hindi, exactly as the reply prompt says (prompt._language_enforcement)."""
+    lang = str(language or "").strip()
+    low = lang.lower()
+    if not low:
+        return None
+    if "hinglish" in low:
+        return "Hinglish (Hindi written in the Latin/English alphabet)"
+    if any(m in low for m in _LATIN_LANG_MARKERS):
+        return lang
+    if "devanagari" in low or low == "hindi":
+        return "Hindi (Devanagari script)"
+    return lang
+
+
+def needs_language_fix(text: Optional[str], language: Optional[str]) -> bool:
+    """True when text is mostly in the wrong script for the customer: Latin/English letters to a Hindi, Tamil, ...
+    customer, or a native script to an English / Hinglish one. Links, emails, numbers, ₹ and emojis don't count.
+    Unknown or other Latin languages (Spanish, ...) are never flagged."""
+    low = str(language or "").lower()
+    latin_target = any(m in low for m in _LATIN_LANG_MARKERS)
+    native_target = not latin_target and any(m in low for m in _NATIVE_LANG_MARKERS)
+    if not text or not (latin_target or native_target):
+        return False
+    native = latin = 0
+    for word in re.sub(r"https?://\S+|www\.\S+|\S+@\S+", " ", text).split():
+        if any(c.isalpha() and ord(c) >= 0x0590 for c in word):
+            native += 1
+        elif re.search(r"[A-Za-z]", word):
+            latin += 1
+    wrong, right = (native, latin) if latin_target else (latin, native)
+    # ponytail: word-count heuristic. English course/teacher names inside a Hindi reply are tolerated up to 2:1;
+    # Hinglish sent to an English customer is not caught (same script) and would need a word-list check.
+    return wrong >= 3 and wrong > 2 * right
 
 
 def get_agent_button(language: Optional[str] = None) -> str:

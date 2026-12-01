@@ -661,7 +661,9 @@ async def handle_incoming_message(
             continue
         msg_cls = HumanMessage if t.get("role") == "user" else AIMessage
         messages.append(msg_cls(content=content))
-    messages.append(HumanMessage(content=user_message))
+    # Restate the language right next to the message: the long, Hinglish-heavy system prompt makes the model drift.
+    _reply_lang = language_loader.reply_language(detected_lang)
+    messages.append(HumanMessage(content=f"{user_message}\n\n(Reply language: {_reply_lang})" if _reply_lang else user_message))
 
     llm = _get_reply_llm()
     response = await llm.ainvoke(messages)
@@ -1746,7 +1748,7 @@ async def dispatch_payment_qr_async(
             customer_phone=phone,
             name=f"Sensationz - {course_name}"[:40],
             description=f"{course_name} ({pkg}) Enrollment"[:255],
-            close_by_minutes=int(os.getenv("QR_EXPIRE_MINUTES", "1440")),  # 24h; Razorpay allows 2 min to 45 days
+            close_by=int(time.time()) + 24 * 60 * 60,  # close_by (Unix timestamp)
         )
     except RazorpayServiceError as rze:
         logger.error(f"[conversation_handler] Razorpay QR generation failed: {rze}")
@@ -1755,8 +1757,6 @@ async def dispatch_payment_qr_async(
         logger.error(f"[conversation_handler] Unexpected error generating QR: {exc}")
         return None
 
-    # "About Sensationz": faith is the main reason QR leads don't pay, so the short trust card goes ONCE per lead,
-    # right before their first QR. After that it is sent only when the customer doubts us (wants_trust_proof).
     trust_cfg = ((kb_loader.get_global_rules() or {}).get("organization") or {}).get("trust_proof") or {}
     if trust_cfg.get("send_with_first_qr") and not state.get("trust_card_sent_at"):
         from src.core.trust_proof import build_trust_card
@@ -1795,7 +1795,6 @@ async def dispatch_payment_qr_async(
     from src.services.interakt import send_image_message_async
     delivered = False
     if image_url:
-        # Convert short Razorpay URL (https://rzp.io/rzp/<id>) to direct .png image URL for Interakt
         qr_media_url = image_url
         if "rzp.io/rzp/" in image_url:
             short_id = image_url.split("rzp.io/rzp/")[-1].strip().split("?")[0].strip("/")
@@ -1862,6 +1861,18 @@ def _media_not_readable_reply(state: dict, kind: str) -> str:
     ask = ("Kripya apna *Gmail ID* yahan chat mein type karke bhejein (jaise yourname@gmail.com) taaki hum aapki classes link kar sakein."
            if awaiting_gmail else "Kripya apna message yahan chat mein type karke bhej dijiye.")
     return f"Maaf kijiye, AI assistant hone ki wajah se main {what} nahi sakta. 🙏\n\n{ask} 😊"
+
+
+async def _in_customer_language(text: Optional[str], language: Optional[str]) -> Optional[str]:
+    """Last check before a reply is sent: text in the wrong script (the LLM drifting into Hinglish, or a hardcoded
+    English guardrail line) is translated into the customer's language. No LLM call when the script already matches."""
+    from src.core import language_loader
+    if not language_loader.needs_language_fix(text, language):
+        return text
+    from src.services.razorpay_service import translate_text_to_language
+    target = language_loader.reply_language(language)
+    logger.warning(f"[language] Reply not in {target}, translating: {text[:80]!r}")
+    return await translate_text_to_language(text, target)
 
 
 async def _handle_conversation_turn_unlocked(
@@ -2448,6 +2459,7 @@ async def _handle_conversation_turn_unlocked(
 
     # Deliver main reply to customer on WhatsApp (Message 1)
     if clean_reply and clean_reply.strip():
+        clean_reply = await _in_customer_language(clean_reply, new_state.get("language"))
         await send_text_message_async(phone, clean_reply)
         latency_sec = round(time.time() - start_time, 2)
         await save_message_async(phone, "assistant", clean_reply, response_time_sec=latency_sec)
@@ -2614,6 +2626,7 @@ async def _handle_conversation_turn_unlocked(
     # (the QR caption says how to pay, and the 5-min follow-up offers help).
     if clean_followup and clean_followup.strip() and not new_state.get("payment_claimed") and not qr_sent_now:
         await asyncio.sleep(2.5)
+        clean_followup = await _in_customer_language(clean_followup, new_state.get("language"))
         await send_text_message_async(phone, clean_followup)
         await save_message_async(phone, "assistant", clean_followup)
         asyncio.create_task(log_message_async(phone, "ai", clean_followup))

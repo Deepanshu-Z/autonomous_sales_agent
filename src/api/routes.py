@@ -147,7 +147,7 @@ async def health_check():
 from pydantic import BaseModel
 
 class SyncEmailPayload(BaseModel):
-    phone: str
+    phone: str     
     email: str
 
 @router.post("/api/sync-email")
@@ -750,3 +750,59 @@ async def admin_ai_control(request: Request):
         return {"phone": phone, "killed": await asyncio.to_thread(kill_ai, phone, by, agent)}
     return JSONResponse({"message": "action must be kill, resume or assign."}, status_code=400)
 
+
+
+# ── CRM "Message lead" page (admin): AI drafts a message / payment QR, nothing is sent until approved ──
+async def _outreach(request: Request, work):
+    from fastapi.responses import JSONResponse
+    from src.services.crm_outreach import OutreachError
+    if not _admin_authorized(request):
+        return JSONResponse({"message": "Unauthorized"}, status_code=401)
+    try:
+        return await work()
+    except OutreachError as e:
+        return JSONResponse({"message": str(e)}, status_code=e.status)
+
+
+@router.get("/api/admin/outreach/lead/{phone}")
+async def admin_outreach_lead(phone: str, request: Request):
+    from src.services.crm_outreach import lead_context
+    return await _outreach(request, lambda: lead_context(phone))
+
+
+@router.post("/api/admin/outreach/draft")
+async def admin_outreach_draft(request: Request):
+    """Body: {"phone", "kind": "message" | "qr", "by", "instruction"?, "mode"?: "auto" | "prompt" | "form", "details"?}"""
+    from src.services.crm_outreach import draft_message, draft_qr, OutreachError
+
+    async def work():
+        body = await request.json()
+        by = str(body.get("by") or "CRM")
+        if body.get("kind") == "message":
+            return await draft_message(body.get("phone"), by, body.get("instruction") or "")
+        if body.get("kind") == "qr":
+            details = body.get("details") if isinstance(body.get("details"), dict) else None
+            return await draft_qr(body.get("phone"), str(body.get("mode") or ""), by, details, body.get("instruction") or "")
+        raise OutreachError("kind must be message or qr.")
+    return await _outreach(request, work)
+
+
+@router.post("/api/admin/outreach/decide")
+async def admin_outreach_decide(request: Request):
+    """Body: {"draft_id", "decision": "approve" | "reject", "by", "final_text"?}"""
+    from fastapi.responses import JSONResponse
+    from src.services.crm_outreach import decide
+
+    async def work():
+        body = await request.json()
+        final_text = body.get("final_text")
+        draft = await decide(
+            str(body.get("draft_id") or ""),
+            str(body.get("decision") or ""),
+            str(body.get("by") or "CRM"),
+            final_text if isinstance(final_text, str) else None,
+        )
+        if draft.get("error"):  # not sent: still pending (can retry) or failed (may have gone out)
+            return JSONResponse({"message": draft["error"], "draft": draft}, status_code=502)
+        return draft
+    return await _outreach(request, work)

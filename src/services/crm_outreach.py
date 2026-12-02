@@ -130,6 +130,7 @@ async def lead_context(phone: str) -> Dict[str, Any]:
             "amount": state.get("last_qr_amount"),
             "package": state.get("last_qr_package"),
             "sentAt": state.get("qr_sent_at"),
+            "generatedAt": state.get("qr_generated_at"),
         } if state.get("last_qr_url") else None,
         "courses": course_options(),
         "history": _log(phone),

@@ -7,9 +7,12 @@ import asyncio
 import os
 import sys
 import time
+from datetime import datetime, timezone
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.core import conversation_handler as ch
+from src.state import chat_state
 from src.core.helpers.slot_engine import evaluate_enrollment_slots
 from src.core.pricing_engine import qr_decision, qr_terms
 
@@ -50,7 +53,8 @@ created, images = [], []
 
 async def fake_create(**kw):
     created.append(kw)
-    return {"id": f"qr_{len(created)}", "image_url": f"https://rzp.io/rzp/img{len(created)}"}
+    return {"id": f"qr_{len(created)}", "image_url": f"https://rzp.io/rzp/img{len(created)}",
+            "raw": {"created_at": 1_800_000_000 + len(created)}}  # Razorpay: Unix seconds
 
 
 async def fake_image(phone, url, caption=None):
@@ -86,4 +90,54 @@ assert dispatch(st, force_resend=True) and len(created) == 2
 st["package"] = st["selected_duration"] = "1 Month"                    # changed package: new QR without being asked
 assert asyncio.run(ch.dispatch_payment_qr_async("919999900001", st, "kathak", "1 Month")) and len(created) == 3
 
+# ── 3. qr_generated_at = Razorpay's creation time of the latest QR ───────────
+iso = lambda n: datetime.fromtimestamp(1_800_000_000 + n, timezone.utc).isoformat()
+st = dict(STATE)
+dispatch(st)
+n = len(created)
+assert st["qr_generated_at"] == iso(n), st["qr_generated_at"]
+first_sent = st["qr_sent_at"]
+assert dispatch(st, force_resend=True) and st["qr_generated_at"] == iso(n)     # same QR re-sent: same time
+st["last_qr_close_by"] = time.time() + 60
+assert dispatch(st, force_resend=True) and st["qr_generated_at"] == iso(n + 1)  # new QR: new time
+assert st["qr_sent_at"] == first_sent                                           # first-send time is unchanged
+
+
+# ── 4. Saved to Supabase; a missing column must not lose the rest of the state ──
+class FakeTable:
+    def __init__(self, has_column):
+        self.has_column, self.saved, self.row = has_column, [], None
+
+    def __getattr__(self, name):  # select / in_ / limit chain
+        return lambda *a, **k: self
+
+    def upsert(self, row, **k):
+        self.row = dict(row)
+        return self
+
+    def execute(self):
+        row, self.row = self.row, None
+        if row is not None:
+            if not self.has_column and "qr_generated_at" in row:
+                raise Exception("Could not find the 'qr_generated_at' column of 'user_session_state' in the schema cache")
+            self.saved.append(row)
+        return SimpleNamespace(data=[])
+
+
+class FakeRedis:
+    def __getattr__(self, name):
+        return lambda *a, **k: self
+
+
+chat_state.redis_conn = FakeRedis()
+for has_column in (True, False):
+    table = FakeTable(has_column)
+    chat_state.supabase = SimpleNamespace(table=lambda name: table)
+    chat_state.save_user_state("919999900002", {"qr_id": "qr_1", "stage": "PAYMENT_QR_SENT", "qr_generated_at": iso(1)})
+    assert len(table.saved) == 1 and table.saved[0]["stage"] == "PAYMENT_QR_SENT", table.saved
+    assert (table.saved[0].get("qr_generated_at") == iso(1)) is has_column, table.saved
+    chat_state.save_user_state("919999900002", {"stage": "NEW", "qr_generated_at": None})
+    assert "qr_generated_at" not in table.saved[-1]  # an empty value never overwrites the saved time
+
 print("OK: QR sent once per details, re-sent only on request (same open QR), new QR when details change")
+print("OK: qr_generated_at is the latest QR's Razorpay time and is saved safely")

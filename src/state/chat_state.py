@@ -461,7 +461,7 @@ def save_user_state(phone: str, state: dict):
                 "low_confidence_count", "already_assigned",
                 "follow_up_count", "next_followup_due_at", "last_topic",
                 "is_qr_sent", "requests_qr", "course", "teacher", "qr_id", "payable_amount",
-                "updated_at", "qr_sent_at"
+                "updated_at", "qr_sent_at", "qr_generated_at"
             }
             db_state = {k: v for k, v in state.items() if k in SUPABASE_STATE_COLUMNS}
 
@@ -510,6 +510,8 @@ def save_user_state(phone: str, state: dict):
             # / order_id prefixes, backfilled rows), making it track updated_at.
             if not state.get("qr_sent_at"):
                 db_state.pop("qr_sent_at", None)
+            if not state.get("qr_generated_at"):  # never wipe a saved QR generation time
+                db_state.pop("qr_generated_at", None)
 
             amt_val = state.get("last_qr_amount") or state.get("paid_amount") or state.get("amount") or state.get("fee")
             if amt_val is not None:
@@ -547,7 +549,15 @@ def save_user_state(phone: str, state: dict):
                 if isinstance(val, (int, float)):
                     from datetime import datetime, timezone
                     db_state["next_followup_due_at"] = datetime.fromtimestamp(val, tz=timezone.utc).isoformat()
-            supabase.table("user_session_state").upsert(db_state, on_conflict="phone").execute()
+            try:
+                supabase.table("user_session_state").upsert(db_state, on_conflict="phone").execute()
+            except Exception as e:
+                if "qr_generated_at" not in str(e):
+                    raise
+                # Column not added in Supabase yet: save everything else rather than lose the lead's state.
+                print("[chat_state] Add column user_session_state.qr_generated_at (timestamptz); saving without it")
+                db_state.pop("qr_generated_at", None)
+                supabase.table("user_session_state").upsert(db_state, on_conflict="phone").execute()
         except Exception as e:
             print(f"[chat_state] Supabase save_user_state failed: {e}")
 

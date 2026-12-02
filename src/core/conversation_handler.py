@@ -1831,6 +1831,9 @@ async def dispatch_payment_qr_async(
         # One summary per QR: only a newly created QR gets one (never per message, never a re-sent one),
         # and the latest QR's summary replaces the previous one.
         if not reuse:
+            # Exact creation time of the LATEST QR (Razorpay's clock). A re-sent QR keeps its original time.
+            created = (qr_data.get("raw") or {}).get("created_at") or time.time()
+            state["qr_generated_at"] = datetime.fromtimestamp(int(created), timezone.utc).isoformat()
             from src.services.qr_lead_summary import schedule_qr_lead_summary
             schedule_qr_lead_summary(phone, state)
         state["qr_code_sent"] = True

@@ -235,6 +235,7 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
 
 8c. "requests_qr":
    - boolean: true if customer wants to pay online, asks how to pay, asks for UPI QR code, payment scanner, or payment link (e.g. "pay online", "payment qr", "send qr", "scanner bhejo", "payment link", "how to pay", "kahan pay karein", "upi id bhejo"). Otherwise false.
+   - WHEN "Payment QR Already Sent" in the session context is yes: set true ONLY if the LATEST message itself asks for the QR / link / UPI details again, says they did not receive it, cannot find or scan it, or asks how to pay. Judge by meaning in any language. Set FALSE (and never "PAYMENT_REQUEST") for acknowledgements ("ok", "yes", "done", "will pay soon", "pay tomorrow"), thanks, and any other question (start date, class type, timings, proof) even if the bot's previous message mentioned the QR.
 
 9. "requests_human_agent":
    - boolean: true ONLY if customer explicitly requests a human agent or coordinator to take over the chat ("agent", "human", "talk to human in chat", "representative").
@@ -438,6 +439,7 @@ Rules:
 - A future start date is purchase intent, not disinterest.
 - STOP_MESSAGING, COMPLAINT, AGENT_REQUEST, PHONE_CALL_REQUEST, PAYMENT_CLAIM, and PAYMENT_REQUEST must be distinguished carefully.
 - PAYMENT_REQUEST means asking how to pay or asking for QR/link. PAYMENT_CLAIM means saying payment was already completed.
+- When "Payment QR Already Sent" is yes, requests_qr / PAYMENT_REQUEST is true ONLY if the latest message itself asks for the QR/link/UPI details again, says it was not received or cannot be scanned, or asks how to pay. Acknowledgements ("ok", "yes", "will pay soon"), thanks and other questions are false, whatever the bot's previous message said.
 - Demo-video requests are not tutorial-video requests. App and trial guide requests are separate from teacher demos.
 - Detect the language and script actually used. ASCII Hindi/Hinglish is Latin-script Hinglish; do not call it Devanagari.
 - wants_trust_proof is true when the customer doubts whether Sensationz is genuine/registered or asks for proof (GST number, registration, reviews, ratings, social media). A calm doubt is NOT is_complaint_or_refund; anger, refund demands and threats are.
@@ -566,7 +568,8 @@ async def extract_intent_and_state_changes(
         f"- Selected Days: {s.get('days') or s.get('selected_days') or 'None'}\n"
         f"- App Installed in State: {bool(s.get('app_installed'))}\n"
         f"- Profile Created in State: {bool(s.get('profile_created'))}\n"
-        f"- Welcome Coupon Already Sent: {bool(s.get('coupon_sent'))}\n\n"
+        f"- Welcome Coupon Already Sent: {bool(s.get('coupon_sent'))}\n"
+        f"- Payment QR Already Sent: {'yes' if (s.get('qr_code_sent') or s.get('is_qr_sent') or str(s.get('last_qr_id') or s.get('qr_id') or '').startswith('qr_')) else 'no'}\n\n"
         f"RECENT CONVERSATION (Chronological Order):\n"
         f"{interleaved_transcript}\n\n"
         f"LATEST CUSTOMER MESSAGE:\n\"{text.strip()}\""

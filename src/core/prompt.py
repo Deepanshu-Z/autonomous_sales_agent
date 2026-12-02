@@ -844,9 +844,12 @@ def format_system_prompt(
         cls_txt = f"{n_cls} live classes" if n_cls else "2 live classes (Kathak) or 5 live classes (Yoga / Dance / Face Yoga)"
         per_cls = f" (about ₹{round(WEEK_PASS_PRICE / n_cls)} per class)" if n_cls else ""
         from src.core.helpers.slot_engine import evaluate_enrollment_slots
-        slots_done = bool(cid and evaluate_enrollment_slots(s, course_id=cid).get("is_complete"))
+        from src.core.pricing_engine import qr_decision
+        _pass_eval = evaluate_enrollment_slots(s, course_id=cid) if cid else {}
+        slots_done = bool(_pass_eval.get("is_complete"))
         _lt = s.get("_last_turn") or {}
         qr_waits = pass_qr_should_wait(s, _lt, bool(_lt.get("requests_qr") or _lt.get("intent") == "PAYMENT_REQUEST"))
+        qr_already_sent = slots_done and qr_decision(s, _lt, _pass_eval) == "skip"
         if (s.get("_last_turn") or {}).get("wants_pass"):
             state_context += (
                 "- 🎟️ 1 WEEK PASS (customer wants to try the classes first). Sensationz has no free trial, but NEVER open with 'no', 'sorry' or 'we don't offer' and never sound like a rejection. "
@@ -860,6 +863,10 @@ def format_system_prompt(
                     "The customer is still deciding, so NO payment QR is sent with this message: do NOT say a QR is attached or below. "
                     "The followup must be ONE short, soft question asking whether they would like you to send the secure payment QR for the pass (no pressure). "
                     if (slots_done and qr_waits) else
+                    "Message #2 (followup): ALL details (course, timing, instructor, days) are ALREADY settled, so ask NOTHING about them or about the package; "
+                    "the payment QR for the pass was ALREADY sent earlier in this chat and none is sent now: do NOT say a QR is attached or below, "
+                    "and the followup may only offer to send it again or help paying (or be null). "
+                    if qr_already_sent else
                     "Message #2 (followup): ALL details (course, timing, instructor, days) are ALREADY settled, so ask NOTHING about them or about the package; "
                     "a payment QR for the pass is sent right below your message, so the followup may only offer help paying with it (or be null). "
                     if slots_done else
@@ -933,6 +940,9 @@ def format_system_prompt(
         last_intent == "PAYMENT_REQUEST"
         or last_turn_dict.get("requests_qr")
     )
+    # The dispatcher makes this same call (send / resend / skip), so the wording below always matches what is sent.
+    from src.core.pricing_engine import qr_decision
+    qr_mode = qr_decision(s, last_turn_dict, slot_eval)
 
     constraint_note = slot_eval.get("constraint_note") or s.get("auto_assigned_slot_note")
     constraint_instruction = ""
@@ -1002,7 +1012,8 @@ def format_system_prompt(
                 f"    - Days: {days_str}\n"
                 f"    - Package: {package_str}\n"
                 f"  • NON-NEGOTIABLE RULE: DO NOT ask for confirmation ('I need to confirm...', 'Before I can generate...')!\n"
-                f"  • The customized dynamic UPI QR code image is ALREADY generated and attached right here in chat below your text.\n"
+                f"  • The customized dynamic UPI QR code image is ALREADY generated and attached right here in chat below your text"
+                + (" (it is the SAME QR sent earlier, sent again because they asked: say you are sending it again).\n" if qr_mode == "resend" else ".\n") +
                 f"  • Message #1: State clearly that here is their customized UPI QR code for their {package_str} enrollment in {active_title} ({timing_str} with {teacher_str}). Present the transparent pre-computed order fee breakdown and guide them to scan the UPI QR code below with any UPI app (GPay, PhonePe, Paytm) to complete payment.\n"
                 f"  • Message #2 (followup): Ask if they would like any assistance completing their payment with the UPI QR code (e.g. 'Would you like any assistance completing your payment with the UPI QR code? 😊').\n"
             )
@@ -1073,6 +1084,17 @@ def format_system_prompt(
             f"- ℹ️ CURRENT TURN CONVERSATIONAL MODE: INFORMATIONAL INQUIRY ({q_summary or 'Customer question/demo request'})\n"
             "  • Message #1: Directly, thoroughly, and warmly address their specific question FIRST.\n"
             "  • Message #2 (followup): Your follow-up question MUST be directly relevant to their question (e.g. asking for their thoughts on the demo/instructor/topic). DO NOT force payment assistance, and DO NOT badger them to select missing funnel slots while they are actively exploring/asking questions!\n"
+        )
+    elif is_complete and qr_mode == "skip":
+        turn_intent_guidance = (
+            f"- 🎯 CURRENT ENROLLMENT STATUS: ALL DETAILS COMPLETED, AND THE PAYMENT QR WAS ALREADY SENT EARLIER IN THIS CHAT!\n"
+            f"  • Course: {active_title} | Timing: {timing_str} | Instructor: {teacher_str} | Days: {days_str} | Package: {package_str}\n"
+            f"{constraint_instruction}"
+            "  • NO QR is attached to this message and none is sent now: NEVER say a QR is attached, below, 'here is your QR' or 'I have sent the QR'. "
+            "NEVER ask the customer to choose a package, timing or instructor: they are ALL ALREADY LOCKED.\n"
+            "  • Message #1: Answer or acknowledge exactly what the customer just said, warmly and briefly. Do NOT repeat the fee breakdown or the order summary. "
+            "If it fits, remind them once that the QR sent earlier in this chat (scroll up) can be scanned with any UPI app, and that classes activate right after payment.\n"
+            "  • Message #2 (followup): ONE short line offering to send the QR again if they cannot find it or need help paying (or null if their message needs no follow-up).\n"
         )
     elif is_complete:
         turn_intent_guidance = (

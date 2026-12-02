@@ -64,8 +64,11 @@ from src.state.chat_state import (
     reset_follow_up_timer,
     phone_concurrency_lock,
     track_sent_qr,
+    advance_stage,
 )
 from src.state.payment_status import is_payment_verified
+
+QR_REUSE_MARGIN_SEC = 600  # a QR closing within 10 min is not re-sent: a fresh one is made instead
 
 _reply_llm = None
 
@@ -1421,7 +1424,6 @@ def _sanitize_state_grounded_replies(
     user_asked_qr = bool(
         intent == "PAYMENT_REQUEST"
         or last_turn.get("requests_qr")
-        or re.search(r"\b(send\s*qr|qr\s*code|payment\s*link|scanner|pay\s*online)\b", str(state.get("_last_user_message", "")), re.IGNORECASE)
     )
     is_question = bool(
         (intent in ("QUESTION", "COURSE_INQUIRY", "FEE_INQUIRY") and not user_asked_qr)
@@ -1702,9 +1704,18 @@ async def dispatch_payment_qr_async(
         )
         return None
 
-    # Anti-spam guard: Send once per package unless forced or requested
-    if not force_resend and state.get("qr_code_sent") and state.get("last_qr_package") == pkg:
+    # Anti-spam guard: a QR already sent for these exact details is never pushed again unless explicitly requested
+    from src.core.pricing_engine import qr_decision, qr_terms
+    if not force_resend and qr_decision(state, None, slot_eval) == "skip":
         return None
+    terms = qr_terms(slot_eval)
+    # An explicit re-send of the same, still-open, unpaid QR re-sends that very image: no new Razorpay QR is made
+    reuse = bool(
+        force_resend
+        and state.get("last_qr_terms") == terms
+        and state.get("last_qr_id") and state.get("last_qr_url")
+        and time.time() < float(state.get("last_qr_close_by") or 0) - QR_REUSE_MARGIN_SEC
+    )
 
     from src.core.pricing_engine import calculate_exact_fee
     exact_bill = calculate_exact_fee(cid, pkg)
@@ -1736,26 +1747,31 @@ async def dispatch_payment_qr_async(
     catalog_entry = kb_loader.get_catalog_entry(cid)
     course_name = catalog_entry.get("name", cid.title()) if catalog_entry else cid.title()
 
-    try:
-        qr_data = await create_dynamic_qr_code_async(
-            amount=final_amount,
-            amount_in_paise=final_amount_paise,
-            course_id=cid,
-            duration=pkg,
-            timing=str(timing_val) if timing_val else None,
-            teacher=str(teacher_val) if teacher_val else None,
-            days=str(state.get("days") or state.get("selected_days")) if (state.get("days") or state.get("selected_days")) else None,
-            customer_phone=phone,
-            name=f"Sensationz - {course_name}"[:40],
-            description=f"{course_name} ({pkg}) Enrollment"[:255],
-            close_by=int(time.time()) + 24 * 60 * 60,  # close_by (Unix timestamp)
-        )
-    except RazorpayServiceError as rze:
-        logger.error(f"[conversation_handler] Razorpay QR generation failed: {rze}")
-        return None
-    except Exception as exc:
-        logger.error(f"[conversation_handler] Unexpected error generating QR: {exc}")
-        return None
+    close_by = int(time.time()) + 24 * 60 * 60  # Unix timestamp
+    if reuse:
+        qr_data = {"id": state["last_qr_id"], "image_url": state["last_qr_url"]}
+        close_by = int(state["last_qr_close_by"])
+    else:
+        try:
+            qr_data = await create_dynamic_qr_code_async(
+                amount=final_amount,
+                amount_in_paise=final_amount_paise,
+                course_id=cid,
+                duration=pkg,
+                timing=str(timing_val) if timing_val else None,
+                teacher=str(teacher_val) if teacher_val else None,
+                days=str(state.get("days") or state.get("selected_days")) if (state.get("days") or state.get("selected_days")) else None,
+                customer_phone=phone,
+                name=f"Sensationz - {course_name}"[:40],
+                description=f"{course_name} ({pkg}) Enrollment"[:255],
+                close_by=close_by,
+            )
+        except RazorpayServiceError as rze:
+            logger.error(f"[conversation_handler] Razorpay QR generation failed: {rze}")
+            return None
+        except Exception as exc:
+            logger.error(f"[conversation_handler] Unexpected error generating QR: {exc}")
+            return None
 
     trust_cfg = ((kb_loader.get_global_rules() or {}).get("organization") or {}).get("trust_proof") or {}
     if trust_cfg.get("send_with_first_qr") and not state.get("trust_card_sent_at"):
@@ -1812,19 +1828,23 @@ async def dispatch_payment_qr_async(
     if delivered:
         from datetime import datetime, timezone
         now_utc = datetime.now(timezone.utc).isoformat()
-        # One summary per QR: this block runs once per newly created QR (never per message),
+        # One summary per QR: only a newly created QR gets one (never per message, never a re-sent one),
         # and the latest QR's summary replaces the previous one.
-        from src.services.qr_lead_summary import schedule_qr_lead_summary
-        schedule_qr_lead_summary(phone, state)
+        if not reuse:
+            from src.services.qr_lead_summary import schedule_qr_lead_summary
+            schedule_qr_lead_summary(phone, state)
         state["qr_code_sent"] = True
         state["is_qr_sent"] = True
         state["qr_sent_at"] = state.get("qr_sent_at") or now_utc
         state["qr_id"] = qr_id
         track_sent_qr(state, qr_id)  # sets last_qr_id/order_id + keeps older still-valid QRs
         state["last_qr_package"] = pkg
+        state["last_qr_terms"] = terms
+        state["last_qr_close_by"] = close_by
         state["last_qr_url"] = image_url
         state["last_qr_amount"] = final_amount
         state["payable_amount"] = final_amount
+        state["stage"] = advance_stage(state.get("stage") or "NEW", "PAYMENT_QR_SENT")
         return qr_data
 
     return None
@@ -2507,11 +2527,8 @@ async def _handle_conversation_turn_unlocked(
         await dispatch_media_guide_async(phone, new_state, enroll_cfg, "app_download_video_sent", force_resend=bool(user_wants_app_guide or wants_resend))
 
     # Subtask 5.3: Dispatch dynamic Razorpay UPI QR code when every detail is selected or user requests payment
-    user_asked_qr = bool(
-        last_turn.get("intent") == "PAYMENT_REQUEST"
-        or last_turn.get("requests_qr")
-        or re.search(r"\b(send\s*qr|qr\s*code|payment\s*link|scanner|pay\s*online)\b", text_clean, re.IGNORECASE)
-    )
+    # The classifier judges "asks for the QR / how to pay" by meaning, in any language: no text matching here.
+    user_asked_qr = bool(last_turn.get("intent") == "PAYMENT_REQUEST" or last_turn.get("requests_qr"))
     if user_asked_qr:
         new_state["requests_qr"] = True
     has_course_selected = bool(active_cid or new_state.get("course"))
@@ -2560,20 +2577,23 @@ async def _handle_conversation_turn_unlocked(
         )
     )
 
-    from src.core.pricing_engine import pass_qr_should_wait
+    from src.core.pricing_engine import pass_qr_should_wait, qr_decision
     pass_qr_hold = pass_qr_should_wait(new_state, last_turn, user_asked_qr)
     # A customer who just doubted whether we are genuine must never get a payment QR in the same breath.
     trust_hold = bool(last_turn.get("wants_trust_proof")) and not user_asked_qr
+    # send / resend / skip: the same decision the prompt used to word the reply. "skip" = already sent for these details.
+    qr_mode = qr_decision(new_state, last_turn, slot_eval)
     is_payment_step = bool(
         not is_client_paid
         and not pass_qr_hold
         and not trust_hold
         and all_prerequisites_met
+        and qr_mode != "skip"
         and (user_asked_qr or not is_asking_slot)
         and (
             user_asked_qr
             or (not new_state.get("payment_claimed") and (
-                new_state.get("stage") in ["PACKAGE_SELECTED", "TIMING_SELECTED", "TEACHER_SELECTED", "COUPON_SENT", "PAYMENT_PENDING", "CHECKOUT"]
+                new_state.get("stage") in ["PACKAGE_SELECTED", "TIMING_SELECTED", "TEACHER_SELECTED", "COUPON_SENT", "PAYMENT_PENDING", "CHECKOUT", "PAYMENT_QR_SENT"]
                 or last_turn.get("intent") in ["PACKAGE_SELECTION", "TIMING_SELECTION", "TEACHER_SELECTION", "PAYMENT_REQUEST"]
             ))
         )
@@ -2585,7 +2605,7 @@ async def _handle_conversation_turn_unlocked(
             new_state,
             course_id=active_cid,
             package=new_state.get("package") or new_state.get("selected_duration"),
-            force_resend=user_asked_qr,
+            force_resend=(qr_mode == "resend"),
         )
 
     # [PREVIOUS LOGIC - INLINE TEXT VIDEO INJECTION (COMMENTED OUT)]:

@@ -201,6 +201,41 @@ def pass_qr_should_wait(state: Dict[str, Any], last_turn: Optional[Dict[str, Any
     return bool(lt.get("wants_pass") or lt.get("intent") in _PASS_NOT_READY_INTENTS)
 
 
+def qr_terms(slot_eval: Dict[str, Any]) -> str:
+    """What a payment QR is for: course, package, batch timing, instructor, days. The QR carries these as notes
+    and its amount comes from them, so when any of them changes the QR already sent is wrong."""
+    return "|".join(
+        str(slot_eval.get(k) or "").strip().lower()
+        for k in ("course_id", "package_str", "timing_str", "teacher_str", "days_str")
+    )
+
+
+def qr_decision(state: Dict[str, Any], last_turn: Optional[Dict[str, Any]], slot_eval: Dict[str, Any]) -> str:
+    """'send' | 'resend' | 'skip' for a client whose enrollment details are all settled. Shared by the dispatcher
+    and the prompt, so the AI's wording always matches what is actually sent.
+      send   - no QR yet, or the QR already sent is for other details (changed package / timing / teacher...)
+      resend - QR already sent for these exact details and the client (classifier, any language) asks for it again
+      skip   - QR already sent for these exact details and the client did not ask: it is never pushed again."""
+    sent = bool(
+        state.get("qr_code_sent") or state.get("is_qr_sent")
+        or str(state.get("last_qr_id") or state.get("qr_id") or "").startswith("qr_")
+    )
+    if not sent:
+        return "send"
+    if state.get("last_qr_terms") is not None:
+        changed = state["last_qr_terms"] != qr_terms(slot_eval)
+    elif state.get("last_qr_package"):  # QR sent before terms were tracked: the package was the only check then
+        changed = state["last_qr_package"] != (state.get("package") or state.get("selected_duration"))
+    else:
+        # ponytail: state rebuilt from Supabase keeps only is_qr_sent / qr_id, so the old terms are unknown and
+        # a changed package is not detected until the client asks for the QR. Upgrade: store terms in a DB column.
+        changed = False
+    if changed:
+        return "send"
+    lt = last_turn or {}
+    return "resend" if (lt.get("intent") == "PAYMENT_REQUEST" or lt.get("requests_qr")) else "skip"
+
+
 def get_package_by_duration(course_id: Optional[str] = None, duration: str = "") -> Optional[Dict[str, Any]]:
     """Looks up and returns the raw pricing package dict for a given duration.
     Works dynamically for any course. Zero hallucination, grounded strictly in course JSON.

@@ -57,13 +57,14 @@ s = ic.apply_extraction_to_state({"course": "yoga"}, dict(unavailable))
 assert not s.get("timing") and "Timing is NOT SELECTED" in format_system_prompt(s)
 
 # 3. "need demo class" (real failing output: 1-on-1 + trial) is a demo request, not 1-on-1; real 1-on-1 still is.
+# The typed words alone decide 1-on-1 (see check_one_on_one.py); the model's guess below is ignored.
 flags, _ = classify("need demo class", {"course": "ladies_dance"}, customer_intent="ONE_ON_ONE_REQUEST",
                     wants_one_on_one=True, wants_trial=True)
-assert not flags.get("wants_one_on_one") and flags.get("customer_intent") != "ONE_ON_ONE_REQUEST", flags
+assert not flags.get("wants_one_on_one"), flags
 flags, _ = classify("personal class chahiye sirf mere liye", {"course": "ladies_dance"},
                     customer_intent="ONE_ON_ONE_REQUEST", wants_one_on_one=True)
 assert flags.get("wants_one_on_one") is True
-# After the pass was offered, the model repeats wants_trial: a real 1-on-1 request must still count (live replay).
+# A real 1-on-1 request still counts after the pass was offered.
 flags, _ = classify("1 to 1 personal class milegi?", {"course": "ladies_dance", "pass_interest": True, "package": "1 Week Pass"},
                     customer_intent="ONE_ON_ONE_REQUEST", wants_one_on_one=True, wants_trial=True)
 assert flags.get("wants_one_on_one") is True, flags

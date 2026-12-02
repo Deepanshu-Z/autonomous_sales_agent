@@ -50,6 +50,43 @@ def _get_classifier_llm():
     return _classifier_llm
 
 
+# ── 1-on-1 requests: the one deliberate regex in this module ──────────────────
+# The model flagged "Yes", "need demo class" and "choose instructor for me" as 1-on-1 and switched the bot off
+# (11 of 13 replies were wrong), so only the customer's own typed words decide. The model is not asked about it.
+_REPLY_QUOTE = re.compile(r'\[Replying to:\s*".*?"\]', re.DOTALL | re.IGNORECASE)  # may sit mid-text in a batched burst
+_ONE_ON_ONE = re.compile(  # 1-1, 1:1, 1 on 1, 1on1, 1 to 1, one-one, one on one, one to one, one2one
+    r"(?<![\w.:/-])"  # not inside 11-12, "anyone to one"
+    r"(?:(?:1|one)(?:\s*[-:]\s*|\s*-?\s*(?:on|to)\s*-?\s*)(?:1|one)|one\s*2\s*one|one\s+one(?=\s+(?:class|session)))"
+    r"(?!\w|[.:/-]\d)"  # not 1-1.30 or 1-1-2026
+    r"(?!\s*(?:ghant|hour|baje|bje|am\b|pm\b|din|day|week|month|mahin|video|bhej|karke))"  # "1-1 ghanta" = 1 hour each
+    r"(?!\s*(?:nahi|nahin|nhi)(?:\s+chahiye|\s*[.,!]|\s*$))"  # "1 to 1 nahi"
+    r"|वन\s*-?\s*(?:टू|टु|ऑन)\s*-?\s*वन",
+    re.IGNORECASE,
+)
+_PERSONAL_CLASS = re.compile(
+    r"\b(?:personal|private|individual)\s+(?:online\s+)?(?:(?:dance|yoga|kathak|music|guitar)\s+)?"
+    r"(?:class(?:es)?|session|coach|trainer|teacher|tutor|tuition|training|coaching|yoga|dance)\b"
+    r"|पर्सनल\s*क्लास",
+    re.IGNORECASE,
+)
+_GROUP_WORD = re.compile(r"\b(?:group|grp|grouo)|ग्रुप", re.IGNORECASE)
+_EITHER_WORD = re.compile(r"\b(?:or|ya)\b|(?<![ऀ-ॿ])या(?![ऀ-ॿ])", re.IGNORECASE)
+_REFUSED_BEFORE = re.compile(
+    r"\b(?:(?:don'?t|do not)\s+(?:want|need)|not interested in|no need (?:of|for))\s+(?:(?:a|an|any|the)\s+)?$",
+    re.IGNORECASE,
+)
+
+
+def is_one_on_one_request(text: str) -> bool:
+    """True when the customer's own words ask for a 1-on-1 / personal class.
+    "Is it group or 1-on-1?" is False on purpose: they may take the group class, so the bot keeps talking."""
+    t = _REPLY_QUOTE.sub(" ", text or "").strip()
+    if _GROUP_WORD.search(t) and _EITHER_WORD.search(t):
+        return False
+    match = _ONE_ON_ONE.search(t) or _PERSONAL_CLASS.search(t)
+    return bool(match) and not _REFUSED_BEFORE.search(t[:match.start()])
+
+
 def _empty_flags() -> Dict[str, Any]:
     """
     Safe fallback for extractor failure.
@@ -267,12 +304,6 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
       • Set "customer_intent" = "STOP_MESSAGING".
       • Set "is_disinterested" = true.
 
-11c. "wants_one_on_one":
-    - boolean: true if the customer asks for, or asks whether we offer, a 1-on-1 / one-to-one / private / personal / individual session, class, tutor, coach or trainer (only the customer and the teacher), in ANY language, slang, or phrasing (e.g., "1-on-1 class milegi?", "1 to 1 session", "one2one", "personal class chahiye", "sirf mere liye alag class", "private tuition hai kya", "individual coaching", "home tutor", "मुझे पर्सनल क्लास चाहिए").
-    - NEGATIVE GUARD: false for group-batch questions ("batch mein kitne students hote hain?"), personal attention inside the group class ("teacher personally dhyan degi?"), numbers that are timings, prices or durations ("1-2 baje", "1 month"), and demo / trial / sample class requests ("need demo class", "demo chahiye", "trial class milegi?": those are wants_trial / wants_demo).
-    - Evaluated strictly by SEMANTIC MEANING in any language (English, Hindi, Hinglish, regional, typos).
-    - When true: Set "customer_intent" = "ONE_ON_ONE_REQUEST".
-
 12. "is_complaint_or_refund":
     - boolean: true if customer demands a refund, threatens legal/police action, or angrily accuses fraud/scam. (A calm question or doubt about whether Sensationz is genuine/registered is NOT a complaint: use "wants_trust_proof" for it.)
 
@@ -296,7 +327,6 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
     - "PROFILE_COMPLETED": Customer confirms they completed profile / app setup.
     - "AGENT_REQUEST": Customer explicitly wants human chat agent takeover ("agent", "human", "transfer to agent"). NEVER assign for phone call queries (use "PHONE_CALL_REQUEST"). NEVER assign for general guidance or button taps like "Yes, help me" (use "QUESTION" or "OTHER").
     - "PHONE_CALL_REQUEST": Customer explicitly wants to connect on a phone call, speak over the phone, or asks for phone numbers to call ("call me", "phone pe baat karni hai", "phone number do", "call par baat ho sakti hai", "give number", "want to talk on phone").
-    - "ONE_ON_ONE_REQUEST": Customer asks for, or asks whether we offer, a 1-on-1 / one-to-one / private / personal / individual session, class or tutor (see "wants_one_on_one").
     - "DISINTEREST": Customer declines, rejects, or specifies their refusal obstacle/reason. This includes:
       • Explicit rejections: "not interested", "nahi chahiye", "cancel", "no", "nahi lena", "koi b nhi".
       • OBJECTION ANSWERS TO AI INQUIRIES: When the AI asked what is holding them back or why they are hesitating, and the customer names their obstacle (e.g. "timings", "timing", "fees", "price", "paise", "schedule"), this MUST be classified as "DISINTEREST" with is_disinterested = true!
@@ -414,7 +444,6 @@ RESPOND ONLY WITH STRICT JSON matching this schema:
   "cannot_access_classes": boolean,
   "preferred_start_date": string | null,
   "wants_stop_messaging": boolean,
-  "wants_one_on_one": boolean,
   "timing_ambiguous": boolean,
   "wants_app_guide": boolean,
   "wants_trial_guide": boolean,
@@ -444,7 +473,6 @@ Rules:
 - Detect the language and script actually used. ASCII Hindi/Hinglish is Latin-script Hinglish; do not call it Devanagari.
 - wants_trust_proof is true when the customer doubts whether Sensationz is genuine/registered or asks for proof (GST number, registration, reviews, ratings, social media). A calm doubt is NOT is_complaint_or_refund; anger, refund demands and threats are.
 - wants_schedule_change is true when the LATEST message wants or insists on a class time / teacher / days / start date different from the batch they already have, or says it does not suit them, including transcript-dependent follow-ups ("you said yes", "you told me that time"); false for questions about their own class, plain acknowledgements, and simply attending or starting their existing batch ("from today").
-- wants_one_on_one is true when the customer asks for, or asks whether we offer, a 1-on-1 / one-to-one / private / personal / individual session, class or tutor (any language); false for group-batch size questions, personal attention inside a group class, numbers that are timings/prices/durations ("1-2 baje", "1 month"), and demo / trial / sample class requests.
 - Words like ok, yes, sir, mam, plz, pls, thanks do not make a message Hinglish; judge the whole message. language_unclear is true for acknowledgements, numbers/times, names, emails, single words, emojis (keep the earlier language); false when there are enough real words or an explicit language request.
 - Set question_summary only for QUESTION. Set conversation_summary to a short factual summary or null.
 
@@ -484,7 +512,6 @@ Return exactly this schema, using null for unknown strings and false for unknown
   "cannot_access_classes": boolean,
   "preferred_start_date": string | null,
   "wants_stop_messaging": boolean,
-  "wants_one_on_one": boolean,
   "timing_ambiguous": boolean,
   "wants_app_guide": boolean,
   "wants_trial_guide": boolean,
@@ -605,7 +632,6 @@ async def extract_intent_and_state_changes(
             "is_complaint_or_refund", "is_out_of_scope", "wants_stop_messaging", "wants_resend_video", "claims_payment_or_enrollment",
             "cannot_access_classes", "wants_demo", "wants_app_guide", "wants_app_video_guide",
             "wants_trial_guide", "wants_trial_video_guide", "numbers_not_timing", "language_unclear", "wants_trust_proof", "wants_schedule_change",
-            "wants_one_on_one",
         ]:
             val = clean.get(bool_key)
             if isinstance(val, str):
@@ -618,17 +644,9 @@ async def extract_intent_and_state_changes(
         clean["wants_trial_guide"] = bool(clean.get("wants_trial_guide") or data.get("wants_trial_video_guide"))
         clean["wants_trial_video_guide"] = clean["wants_trial_guide"]
 
+        clean["wants_one_on_one"] = is_one_on_one_request(text)  # the only signal; never the model's guess
+
         # Sync semantic request flags with customer_intent without raw-text regex overrides
-        if clean.get("customer_intent") == "ONE_ON_ONE_REQUEST":
-            clean["wants_one_on_one"] = True  # the model sometimes reports it only as the intent
-        # A demo / trial request is never a 1-on-1 request: "need demo class" was read as a personal class, got the
-        # 1-on-1 support reply and stopped the bot (916304721630). Only while the trial interest is NEW: once the pass
-        # was offered, the model repeats wants_trial on later turns, and a real "1 to 1 class milegi?" must still count.
-        pass_already_offered = bool(s.get("pass_interest") or (s.get("package") or s.get("selected_duration")) == "1 Week Pass")
-        if clean.get("wants_one_on_one") and clean.get("wants_trial") and not pass_already_offered:
-            clean["wants_one_on_one"] = False
-            if clean.get("customer_intent") == "ONE_ON_ONE_REQUEST":
-                clean["customer_intent"] = "QUESTION"
         if clean.get("customer_intent") == "STOP_MESSAGING" or clean.get("wants_stop_messaging"):
             clean["wants_stop_messaging"] = True
             clean["customer_intent"] = "STOP_MESSAGING"
@@ -1290,6 +1308,7 @@ async def extract_intent_and_state_changes(
     except Exception as e:
         print(f"[intent_classifier] Extractor error (falling back to safe defaults): {e}")
         flags = _empty_flags()
+        flags["wants_one_on_one"] = is_one_on_one_request(text)
         try:
             from src.core import kb_loader
             from src.core.helpers import resolve_canonical_teacher

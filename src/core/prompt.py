@@ -854,7 +854,7 @@ def format_system_prompt(
             state_context += (
                 "- 🎟️ 1 WEEK PASS (customer wants to try the classes first). Sensationz has no free trial, but NEVER open with 'no', 'sorry' or 'we don't offer' and never sound like a rejection. "
                 "Message #1, in the customer's own language and a warm, enthusiastic tone: (1) first say that trying us out first is a great idea; "
-                f"(2) present the 1 Week Pass as the better alternative to a single demo session: just ₹99 all-inclusive (GST included), valid 7 days, {cls_txt}{per_cls} with the same live instructors, in their own chosen batch and teacher, so they can feel the real class and routine before deciding anything longer; "
+                f"(2) present the 1 Week Pass as the better alternative to a single demo session: just ₹{WEEK_PASS_PRICE} all-inclusive (GST included), valid 7 days, {cls_txt}{per_cls} with the same live instructors, in their own chosen batch and teacher, so they can feel the real class and routine before deciding anything longer; "
                 "(3) be honest that it is a paid pass and NEVER imply it is free; (4) answer any other question they asked. "
                 "If the pass was ALREADY offered earlier in this chat and the customer pushes back or insists on something free, do NOT repeat the same message: acknowledge their feeling warmly in fresh words, "
                 "mention they can watch the instructors' free demo videos, gently restate the value, never pressure, and if they still decline accept gracefully and leave the door open. "
@@ -876,7 +876,7 @@ def format_system_prompt(
             )
         else:
             state_context += (
-                f"- 🎟️ 1 WEEK PASS selected (₹99 all-inclusive, 7 days, {cls_txt}). Do NOT re-pitch it and do NOT ask for package duration; "
+                f"- 🎟️ 1 WEEK PASS selected (₹{WEEK_PASS_PRICE} all-inclusive, 7 days, {cls_txt}). Do NOT re-pitch it and do NOT ask for package duration; "
                 "continue the funnel (course -> batch timing -> instructor -> in-chat payment). Only if the customer asks about longer plans, share the regular packages. "
                 + (
                     "ALL details are settled and the customer is still asking questions / hesitating, so NO QR is sent with this message: answer them warmly, do NOT say a QR is attached or below, and end with ONE soft question asking if they would like the payment QR for the pass.)\n"

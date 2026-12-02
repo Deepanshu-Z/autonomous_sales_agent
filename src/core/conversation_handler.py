@@ -1705,14 +1705,16 @@ async def dispatch_payment_qr_async(
         return None
 
     # Anti-spam guard: a QR already sent for these exact details is never pushed again unless explicitly requested
-    from src.core.pricing_engine import qr_decision, qr_terms
+    from src.core.pricing_engine import qr_amount_changed, qr_decision, qr_terms
     if not force_resend and qr_decision(state, None, slot_eval) == "skip":
         return None
     terms = qr_terms(slot_eval)
     # An explicit re-send of the same, still-open, unpaid QR re-sends that very image: no new Razorpay QR is made
+    # (not when the price changed since: the open QR is for the old amount)
     reuse = bool(
         force_resend
         and state.get("last_qr_terms") == terms
+        and not qr_amount_changed(state, slot_eval)
         and state.get("last_qr_id") and state.get("last_qr_url")
         and time.time() < float(state.get("last_qr_close_by") or 0) - QR_REUSE_MARGIN_SEC
     )

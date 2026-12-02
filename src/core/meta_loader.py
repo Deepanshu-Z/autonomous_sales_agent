@@ -10,6 +10,8 @@ import re
 import asyncio
 from typing import Dict, Any, List, Optional
 
+from src.core.pricing_engine import WEEK_PASS_PRICE
+
 _BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _CONFIG_FILE = os.path.join(_BASE_DIR, "data", "meta_campaigns.json")
 
@@ -125,7 +127,7 @@ def _get_course_summary_str(course_id: str) -> str:
         return (
             "Sensationz offers live interactive online courses in: Bollywood Dance, Kathak, Yoga, Face Yoga, "
             "Fitness & Zumba, Singing / Vocal Music, Guitar, and Piano. Certified instructors, daily batches, "
-            "and a 1 Week Pass (₹99) for anyone who wants to try before committing."
+            f"and a 1 Week Pass (₹{WEEK_PASS_PRICE}) for anyone who wants to try before committing."
         )
     try:
         from src.core import kb_loader
@@ -193,7 +195,7 @@ async def generate_crisp_comment_reply_async(comment_text: str, username: str, p
         "Generate a single, ultra-crisp public Instagram/Facebook comment reply (strictly under 18 words).\n"
         "Rules:\n"
         "1. Start with the user handle provided.\n"
-        "2. Directly answer their specific question (e.g. fees, timings, trial classes — note: we do NOT offer free trials; if they ask about a trial, offer the 1 Week Pass at just ₹99 — 2 live classes for Kathak, 5 for Yoga/Dance/Face Yoga) using the Course Info. NEVER claim free trials exist.\n"
+        f"2. Directly answer their specific question (e.g. fees, timings, trial classes — note: we do NOT offer free trials; if they ask about a trial, offer the 1 Week Pass at just ₹{WEEK_PASS_PRICE} — 2 live classes for Kathak, 5 for Yoga/Dance/Face Yoga) using the Course Info. NEVER claim free trials exist.\n"
         "3. If they just commented 'interested', 'info', or an emoji with no specific question, warmly acknowledge.\n"
         "4. Always end by stating you sent the full details/schedule to their DM with an emoji (e.g. 'Sent full details in your DM! 📩').\n"
         "5. Exactly 1 sentence. No markdown asterisks. Natural English or Hinglish matching the user.\n"
@@ -363,7 +365,7 @@ async def evaluate_and_generate_comment_actions_async(
         "   - Ultra-crisp, strictly under 18 words, exactly 1 sentence.\n"
         "   - Start with the user handle provided.\n"
         "   - If they greeted (e.g. 'hi', 'hello'), greet them back warmly and inform them that details were sent to their DM.\n"
-        "   - If they asked a question (fees, timings, trial, online format), directly answer using the Course Info. (IMPORTANT: We do NOT offer free trials — NEVER claim they exist. Only if they ask for a trial, offer the 1 Week Pass at just ₹99: 2 live classes for Kathak, 5 for Yoga/Dance/Face Yoga).\n"
+        f"   - If they asked a question (fees, timings, trial, online format), directly answer using the Course Info. (IMPORTANT: We do NOT offer free trials — NEVER claim they exist. Only if they ask for a trial, offer the 1 Week Pass at just ₹{WEEK_PASS_PRICE}: 2 live classes for Kathak, 5 for Yoga/Dance/Face Yoga).\n"
         "   - Always end with notice that details/schedule were sent to their DM (e.g. 'Sent full details in your DM! 📩').\n"
         "   - Natural English/Hinglish matching the user. NO markdown asterisks (*bold*).\n"
         "2. private_dm:\n"

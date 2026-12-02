@@ -10,6 +10,7 @@ Zero LLM Math: All fees, discounts, taxes, and schedule compatibilities are grou
 strictly in course knowledge bases (data/courses/*.json).
 """
 
+import os
 import re
 from typing import Dict, Any, List, Optional, Tuple
 
@@ -120,7 +121,7 @@ def get_valid_packages(course_id: Optional[str] = None) -> Dict[str, str]:
 # upfront. It exists only as state["package"], set when the customer asks for a trial.
 # ─────────────────────────────────────────────────────────────────────────────
 WEEK_PASS = "1 Week Pass"
-WEEK_PASS_PRICE = 99      # final payable, GST included
+WEEK_PASS_PRICE = 50      # final payable, GST included (the ONLY place the price is written: bill, QR, prompts, ad replies read it)
 WEEK_PASS_END_OFFSET = 6  # end_date = start + 6: 7 inclusive days hold each weekday once
                           # -> exactly 2 classes for day-pair batches (Kathak), 5 for Mon-Fri
 
@@ -210,6 +211,19 @@ def qr_terms(slot_eval: Dict[str, Any]) -> str:
     )
 
 
+def qr_amount_changed(state: Dict[str, Any], slot_eval: Dict[str, Any]) -> bool:
+    """True when the QR already sent was for another amount than these details cost now (a price change, e.g. a new
+    WEEK_PASS_PRICE). Kept apart from qr_terms on purpose: payable_amount is saved with every QR, so
+    this also covers sessions saved before the price changed, without invalidating their stored terms."""
+    if os.getenv("TEST_QR_AMOUNT"):  # dev override: every QR is that amount, so it never equals the bill
+        return False
+    bill = calculate_exact_fee(slot_eval.get("course_id"), slot_eval.get("package_str") or "")
+    try:
+        return bool(state.get("payable_amount") and bill and float(state["payable_amount"]) != float(bill["total_payable"]))
+    except (TypeError, ValueError):
+        return False
+
+
 def qr_decision(state: Dict[str, Any], last_turn: Optional[Dict[str, Any]], slot_eval: Dict[str, Any]) -> str:
     """'send' | 'resend' | 'skip' for a client whose enrollment details are all settled. Shared by the dispatcher
     and the prompt, so the AI's wording always matches what is actually sent.
@@ -230,7 +244,7 @@ def qr_decision(state: Dict[str, Any], last_turn: Optional[Dict[str, Any]], slot
         # ponytail: state rebuilt from Supabase keeps only is_qr_sent / qr_id, so the old terms are unknown and
         # a changed package is not detected until the client asks for the QR. Upgrade: store terms in a DB column.
         changed = False
-    if changed:
+    if changed or qr_amount_changed(state, slot_eval):
         return "send"
     lt = last_turn or {}
     return "resend" if (lt.get("intent") == "PAYMENT_REQUEST" or lt.get("requests_qr")) else "skip"

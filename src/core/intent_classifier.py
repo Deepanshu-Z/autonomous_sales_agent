@@ -259,7 +259,8 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
      • Set unoffered_type to "COURSE", set unoffered_value to the requested course name, and set customer_intent to "QUESTION".
 
 8. "wants_trial":
-   - boolean: true if the customer, in ANY language or script, wants to try/attend a trial, free, sample or one-time LIVE class before committing (e.g. "free trial chahiye", "can I get a trial session", "trial class attend karni hai", "can I try one class first"), OR explicitly asks about a 1-week / weekly / short-term pass. Judge by MEANING in whatever language the customer writes — never by keywords.
+   - boolean: true if the customer, in ANY language or script, wants to try/attend a trial, free, sample or one-time LIVE class before committing (e.g. "free trial chahiye", "can I get a trial session", "trial class attend karni hai", "can I try one class first"), OR explicitly asks about a 1-week / short-term pass. Judge by MEANING in whatever language the customer writes — never by keywords.
+   - Choosing or asking about batch days / class schedule is NEVER a trial request: "weekend batch", "Saturday Sunday", "sat sun", "weekdays", "Tue/Thu", "how many days a week" are DAY_SELECTION / QUESTION with "wants_trial" = false. Only true when the same message also asks to try a class first.
    - Sensationz has no free trials any more; this flag only means "the customer wants to try the classes", which triggers the paid 1 Week Pass offer.
    - WATCH vs ATTEND (judge by meaning, in any language): if the customer only wants to SEE/WATCH something (a sample video, recording, preview, teacher reel, how classes are taught), set "wants_trial" = false and "wants_demo_video" = true. But if the customer wants to ATTEND / TAKE / TRY a live class first, OR asks whether demo / trial / free / sample classes are offered or available, set "wants_trial" = true and "wants_demo_video" = false EVEN IF they call it a "demo class" or "demo" (e.g. "I want to take a demo class first", "are demo classes available?", "demo class lena hai", "pehle ek class try karni hai"). Only if it is truly impossible to tell watching from attending, set BOTH true.
 
@@ -1870,16 +1871,7 @@ def apply_extraction_to_state(state: Dict[str, Any], flags: Dict[str, Any]) -> D
                 base_lang = detected_lang.split()[0].title()
                 detected_lang = f"{base_lang} (Latin script)"
         new_state["language"] = detected_lang
-    elif detected_lang and "english" not in detected_lang.lower() and new_state.get("language") == "English":
-        # Dynamic switch: User had default English, but started speaking a regional language
-        if raw_text and all(ord(c) < 256 for c in raw_text):
-            d_lower = detected_lang.lower()
-            if "devanagari" in d_lower:
-                detected_lang = "Hinglish (Latin script)"
-            elif any(m in d_lower for m in _NATIVE_SCRIPT_MARKERS) and "latin" not in d_lower:
-                base_lang = detected_lang.split()[0].title()
-                detected_lang = f"{base_lang} (Latin script)"
-        new_state["language"] = detected_lang
+    # A language the customer chose (language_selected) stays until they explicitly pick another or write in a native script.
 
     if flags.get("conversation_summary"):
         new_state["conversation_summary"] = flags["conversation_summary"]

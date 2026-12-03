@@ -19,6 +19,19 @@ s = apply_extraction_to_state({"course": "ladies_dance", "language": "Hinglish (
 assert s["language"] == "Hinglish (Latin script)" and not s.get("language_selected"), s.get("language")
 print("OK: short everyday words never switch the language; button taps and language names still do")
 
+# Customer asked "talk in English", then kept typing Hinglish: replies must stay English until they ask otherwise.
+s = apply_extraction_to_state({"course": "kathak", "language": "Hinglish (Latin script)"},
+                              {"customer_intent": "OTHER", "explicit_language_request": "English",
+                               "detected_language": "English", "_raw_text": "please talk in english"})
+assert s["language"] == "English" and s["language_selected"], s.get("language")
+s = apply_extraction_to_state(s, {"customer_intent": "DAY_SELECTION", "detected_language": "Hinglish (Latin script)",
+                                  "_raw_text": "weekend wala batch chahiye mujhe"})
+assert s["language"] == "English", s.get("language")
+s = apply_extraction_to_state(s, {"customer_intent": "OTHER", "explicit_language_request": "Hinglish",
+                                  "detected_language": "Hinglish (Latin script)", "_raw_text": "hinglish me baat karo"})
+assert s["language"].startswith("Hinglish"), s.get("language")
+print("OK: an explicitly chosen language sticks across later Hinglish messages until another is asked for")
+
 # Real Ladies Dance chat: the customer asked for Hindi, the bot still sent Hinglish and English. Those must be caught,
 # while a proper Hindi reply that keeps English course names, ₹ amounts and a link must pass untouched.
 HINGLISH = "Ye achha idea hai! Aap 1 Week Pass le sakti hain, jo sirf ₹99 mein hai. Aapko aur koi sawaal hai?"

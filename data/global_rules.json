@@ -72,6 +72,7 @@
         "no_auto_debit_guarantee": "All course fees are strictly one-time payments per package. There are NO automatic recurring debits, subscriptions, or hidden charges.",
         "emi_available": "Contact agent for details",
         "refund_policy": "Course fees once paid are strictly non-refundable under any circumstances.",
+        "bill_receipt_policy": "We do NOT provide any bill, receipt or invoice (including GST invoice or fee receipt), before or after payment, neither in chat nor by email. If asked, say so plainly. What the customer does get: an automatic confirmation message with the transaction ID in this chat once their payment is received. NEVER promise, offer to generate, or say that a bill or receipt was or will be sent.",
         "transfer_policy": "Enrollments and subscriptions are valid for 1 individual only and cannot be transferred to friends or family.",
         "pricing_authority_note": "Only quote prices listed in the active course's own pricing data. Never invent fees."
     },

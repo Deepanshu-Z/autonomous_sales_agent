@@ -93,6 +93,7 @@ class _Redis:
 
 cs.redis_conn = _Redis()
 cs.supabase = None
+sys.modules["src.ai_usage"].save_rows = lambda rows: None  # no token records either
 
 STORE = {}      # phone -> state
 OUT = []        # outbound WhatsApp events for the current turn

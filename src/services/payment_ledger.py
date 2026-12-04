@@ -280,6 +280,25 @@ def captured_payments_for_qr(rzp_client, qr: Dict[str, Any]) -> List[Dict[str, A
     return [p for p in items if p.get("status") == "captured" and p.get("amount") == qr["payment_amount"]]
 
 
+def qr_event_rows(qrs: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """`qr_events` rows (CRM dashboard "QR Generated"): one per QR Razorpay created, with its lead."""
+    rows = []
+    for qr in qrs:
+        phone = str((qr.get("notes") or {}).get("phone") or "").strip()
+        if qr.get("id") and phone and qr.get("created_at"):
+            rows.append({"qr_id": qr["id"], "phone": phone,
+                         "created_at": datetime.fromtimestamp(int(qr["created_at"]), tz=timezone.utc).isoformat()})
+    return rows
+
+
+def record_qr_events_sync(qrs: Iterable[Dict[str, Any]]) -> int:
+    """Upsert by qr_id, so saving the same QR again is harmless."""
+    rows = qr_event_rows(qrs)
+    for start in range(0, len(rows), 500):
+        _supabase().table("qr_events").upsert(rows[start:start + 500], on_conflict="qr_id").execute()
+    return len(rows)
+
+
 async def reconcile_recent_payments_async(lookback_hours: int = RECONCILE_LOOKBACK_HOURS,
                                           rzp_client=None) -> Dict[str, int]:
     """
@@ -297,6 +316,11 @@ async def reconcile_recent_payments_async(lookback_hours: int = RECONCILE_LOOKBA
     client = rzp_client or get_razorpay_client()
     since = int(time.time()) - lookback_hours * 3600
     qrs = await asyncio.to_thread(lambda: list(iter_sales_qr_codes(client, since)))
+
+    try:  # dashboard statistics: must never stop payment reconciliation
+        await asyncio.wait_for(asyncio.to_thread(record_qr_events_sync, qrs), timeout=30)
+    except Exception as exc:
+        logger.warning(f"[payment_ledger] QR events not recorded: {exc}")
 
     for qr in qrs:
         stats["qr_checked"] += 1

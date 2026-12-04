@@ -143,6 +143,11 @@ def _extract_message_text(message: dict) -> str:
 async def health_check():
     return {"status": "healthy", "service": "sensationz-whatsapp-ai"}
 
+@router.get("/")
+async def uptime():
+    return {"status": "healthy", "service": "sensationz-whatsapp-ai"}
+
+
 
 from pydantic import BaseModel
 

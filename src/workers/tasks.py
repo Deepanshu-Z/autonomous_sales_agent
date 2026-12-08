@@ -362,6 +362,13 @@ def check_target_ad(text: str, referral_data: dict = None, phone: str = None) ->
         if clean_phone in allowed_test:
             return True, "Whitelisted in ALLOWED_TEST_NUMBERS"
 
+    # Instagram/Facebook DMs are open to everyone. Checked before the referral block, so a DM
+    # arriving from an unregistered ad or link is answered too.
+    if phone and phone.startswith(("ig_", "fb_")):
+        from src.core.meta_loader import get_meta_settings
+        if get_meta_settings().get("allow_all_dms") is True:
+            return True, "Meta DM allowed by settings (allow_all_dms=True)"
+
     if isinstance(referral_data, str):
         try:
             referral_data = json.loads(referral_data)
@@ -382,12 +389,13 @@ def check_target_ad(text: str, referral_data: dict = None, phone: str = None) ->
 
         return False, f"ID '{received_id}' is not registered in campaigns"
 
-    # For Meta users (Instagram/Facebook DMs): ONLY allow if verified target post commenter (is_target_ad=True) or has registered ad_id
+    # For Meta users (Instagram/Facebook DMs) when allow_all_dms is off: ONLY already-verified users or a registered ad_id
     if phone and (phone.startswith("ig_") or phone.startswith("fb_")):
-        from src.core.meta_loader import get_meta_settings
-        meta_settings = get_meta_settings()
-        if meta_settings.get("allow_all_dms") is True:
-            return True, "Meta DM allowed by settings (allow_all_dms=True)"
+        # Moved above the referral block:
+        # from src.core.meta_loader import get_meta_settings
+        # meta_settings = get_meta_settings()
+        # if meta_settings.get("allow_all_dms") is True:
+        #     return True, "Meta DM allowed by settings (allow_all_dms=True)"
         return False, "Organic Meta DM ignored (no ad referral or target post comment interaction)"
 
     # For WhatsApp Cloud API test webhook users:

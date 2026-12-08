@@ -74,9 +74,10 @@ async def reply_to_comment_async(comment_id: str, message: str, channel: Optiona
     return await _meta_post(endpoint, {"message": message}, channel=channel)
 
 
-async def send_private_reply_async(comment_id: str, message: str, channel: Optional[str] = None) -> dict:
-    """Sends a private DM to a user from their comment (Private Reply API)."""
-    return await _meta_post("me/messages", {"recipient": {"comment_id": comment_id}, "message": {"text": message}}, channel=channel)
+# [PRIVATE-DM OFF]
+# async def send_private_reply_async(comment_id: str, message: str, channel: Optional[str] = None) -> dict:
+#     """Sends a private DM to a user from their comment (Private Reply API)."""
+#     return await _meta_post("me/messages", {"recipient": {"comment_id": comment_id}, "message": {"text": message}}, channel=channel)
 
 
 async def send_direct_message_async(recipient_id: str, message: str, channel: Optional[str] = None) -> dict:

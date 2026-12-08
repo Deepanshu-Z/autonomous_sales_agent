@@ -52,8 +52,10 @@ def get_meta_settings() -> Dict[str, Any]:
         "delay_min": float(os.getenv("META_REPLY_DELAY_MIN", settings.get("comment_reply_delay_min_seconds", 3))),
         "delay_max": float(os.getenv("META_REPLY_DELAY_MAX", settings.get("comment_reply_delay_max_seconds", 12))),
         "default_channel": settings.get("default_channel", "instagram"),
-        "use_ai_comment_replies": bool(settings.get("use_ai_comment_replies", True)),
-        "use_ai_private_dms": bool(settings.get("use_ai_private_dms", True)),
+        # [PRIVATE-DM OFF]
+        # "use_ai_comment_replies": bool(settings.get("use_ai_comment_replies", True)),
+        # [PRIVATE-DM OFF]
+        # "use_ai_private_dms": bool(settings.get("use_ai_private_dms", True)),
         "allow_all_dms": bool(settings.get("allow_all_dms", False)),
     }
 
@@ -83,7 +85,9 @@ def get_random_public_reply(post_cfg: Dict[str, Any], username: str = "") -> str
     """Selects a randomized public comment reply and injects the username."""
     replies = post_cfg.get("public_replies", [])
     if not replies:
-        return f"Hey @{username}! Check your DMs for details 📩" if username else "Check your DMs for details 📩"
+        # [PRIVATE-DM OFF]
+        # return f"Hey @{username}! Check your DMs for details 📩" if username else "Check your DMs for details 📩"
+        return f"Hey @{username}! DM us for details 📩" if username else "DM us for details 📩"
     template = random.choice(replies)
     return template.replace("{username}", username or "there")
 
@@ -176,107 +180,108 @@ def _parse_json_from_llm(content: str) -> Dict[str, Any]:
         raise
 
 
-async def generate_crisp_comment_reply_async(comment_text: str, username: str, post_cfg: Dict[str, Any]) -> str:
-    """
-    Generates an ultra-crisp 1-sentence direct answer to the user's specific comment + DM notification.
-    Falls back safely to random template if LLM is disabled or fails.
-    """
-    fallback = get_random_public_reply(post_cfg, username)
-    settings = get_meta_settings()
-    if not settings.get("use_ai_comment_replies", True):
-        return fallback
+# [PRIVATE-DM OFF] Both generators below promise or write a private DM.
+# async def generate_crisp_comment_reply_async(comment_text: str, username: str, post_cfg: Dict[str, Any]) -> str:
+#     """
+#     Generates an ultra-crisp 1-sentence direct answer to the user's specific comment + DM notification.
+#     Falls back safely to random template if LLM is disabled or fails.
+#     """
+#     fallback = get_random_public_reply(post_cfg, username)
+#     settings = get_meta_settings()
+#     if not settings.get("use_ai_comment_replies", True):
+#         return fallback
 
-    course_id = post_cfg.get("course", "")
-    course_facts = _get_course_summary_str(course_id)
-    user_handle = f"@{username}" if username else "there"
+#     course_id = post_cfg.get("course", "")
+#     course_facts = _get_course_summary_str(course_id)
+#     user_handle = f"@{username}" if username else "there"
 
-    system_prompt = (
-        "You are the official social media manager for Sensationz Performing Arts.\n"
-        "Generate a single, ultra-crisp public Instagram/Facebook comment reply (strictly under 18 words).\n"
-        "Rules:\n"
-        "1. Start with the user handle provided.\n"
-        f"2. Directly answer their specific question (e.g. fees, timings, trial classes — note: we do NOT offer free trials; if they ask about a trial, offer the 1 Week Pass at just ₹{WEEK_PASS_PRICE} — 2 live classes for Kathak, 5 for Yoga/Dance/Face Yoga) using the Course Info. NEVER claim free trials exist.\n"
-        "3. If they just commented 'interested', 'info', or an emoji with no specific question, warmly acknowledge.\n"
-        "4. Always end by stating you sent the full details/schedule to their DM with an emoji (e.g. 'Sent full details in your DM! 📩').\n"
-        "5. Exactly 1 sentence. No markdown asterisks. Natural English or Hinglish matching the user.\n"
-        "6. Return JSON format: {\"reply\": \"<your response>\"}"
-    )
+#     system_prompt = (
+#         "You are the official social media manager for Sensationz Performing Arts.\n"
+#         "Generate a single, ultra-crisp public Instagram/Facebook comment reply (strictly under 18 words).\n"
+#         "Rules:\n"
+#         "1. Start with the user handle provided.\n"
+#         f"2. Directly answer their specific question (e.g. fees, timings, trial classes — note: we do NOT offer free trials; if they ask about a trial, offer the 1 Week Pass at just ₹{WEEK_PASS_PRICE} — 2 live classes for Kathak, 5 for Yoga/Dance/Face Yoga) using the Course Info. NEVER claim free trials exist.\n"
+#         "3. If they just commented 'interested', 'info', or an emoji with no specific question, warmly acknowledge.\n"
+#         "4. Always end by stating you sent the full details/schedule to their DM with an emoji (e.g. 'Sent full details in your DM! 📩').\n"
+#         "5. Exactly 1 sentence. No markdown asterisks. Natural English or Hinglish matching the user.\n"
+#         "6. Return JSON format: {\"reply\": \"<your response>\"}"
+#     )
 
-    user_prompt = (
-        f"Course Info: {course_facts}\n"
-        f"User ({user_handle}) comment: \"{comment_text}\""
-    )
+#     user_prompt = (
+#         f"Course Info: {course_facts}\n"
+#         f"User ({user_handle}) comment: \"{comment_text}\""
+#     )
 
-    try:
-        from src.core.conversation_handler import _get_reply_llm
-        from langchain_core.messages import SystemMessage, HumanMessage
+#     try:
+#         from src.core.conversation_handler import _get_reply_llm
+#         from langchain_core.messages import SystemMessage, HumanMessage
 
-        llm = _get_reply_llm()
-        res = await asyncio.wait_for(
-            llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]),
-            timeout=12.0,
-        )
-        data = _parse_json_from_llm(res.content)
-        reply = (data.get("reply") or "").strip()
-        if reply:
-            return format_for_meta(reply)
-    except Exception as e:
-        print(f"[meta_loader] AI comment reply fallback due to: {repr(e)}")
+#         llm = _get_reply_llm()
+#         res = await asyncio.wait_for(
+#             llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]),
+#             timeout=12.0,
+#         )
+#         data = _parse_json_from_llm(res.content)
+#         reply = (data.get("reply") or "").strip()
+#         if reply:
+#             return format_for_meta(reply)
+#     except Exception as e:
+#         print(f"[meta_loader] AI comment reply fallback due to: {repr(e)}")
 
-    return fallback
+#     return fallback
 
 
-async def generate_ai_private_dm_async(comment_text: str, username: str, post_cfg: Dict[str, Any]) -> str:
-    """
-    Generates an engaging, AI-crafted private DM answering the user's specific comment query,
-    sharing relevant course details, and opening the conversation to guide them into the sales flow.
-    Falls back safely to post_cfg["private_dm_intro"] if LLM is disabled or fails.
-    """
-    fallback = post_cfg.get("private_dm_intro", "")
-    settings = get_meta_settings()
-    if not settings.get("use_ai_private_dms", True):
-        return fallback
+# async def generate_ai_private_dm_async(comment_text: str, username: str, post_cfg: Dict[str, Any]) -> str:
+#     """
+#     Generates an engaging, AI-crafted private DM answering the user's specific comment query,
+#     sharing relevant course details, and opening the conversation to guide them into the sales flow.
+#     Falls back safely to post_cfg["private_dm_intro"] if LLM is disabled or fails.
+#     """
+#     fallback = post_cfg.get("private_dm_intro", "")
+#     settings = get_meta_settings()
+#     if not settings.get("use_ai_private_dms", True):
+#         return fallback
 
-    course_id = post_cfg.get("course", "")
-    course_facts = _get_course_summary_str(course_id)
-    user_handle = f"@{username}" if username else "there"
+#     course_id = post_cfg.get("course", "")
+#     course_facts = _get_course_summary_str(course_id)
+#     user_handle = f"@{username}" if username else "there"
 
-    system_prompt = (
-        "You are the friendly, helpful admissions guide for Sensationz Performing Arts.\n"
-        "A user commented on our social media post, and you are sending them a personalized private DM to answer their inquiry and start the conversation.\n"
-        "Rules:\n"
-        "1. Greet the user warmly (e.g., 'Hi!' or 'Hey there!').\n"
-        "2. Directly answer their comment inquiry using the Course Info provided.\n"
-        "3. Provide the key highlights concisely: Live interactive classes, schedule/days, starting fee overview.\n"
-        "4. End with a friendly, low-friction question to continue the conversation (e.g. 'Would morning or evening batch suit you better?').\n"
-        "5. Keep the tone warm, welcoming, and concise (under 75 words).\n"
-        "6. Do NOT use markdown asterisks (*bold*). Use clean text, bullet points (•), and tasteful emojis.\n"
-        "7. Natural English or Hinglish matching the user's comment.\n"
-        "8. Return JSON format: {\"private_dm\": \"<your response>\"}"
-    )
+#     system_prompt = (
+#         "You are the friendly, helpful admissions guide for Sensationz Performing Arts.\n"
+#         "A user commented on our social media post, and you are sending them a personalized private DM to answer their inquiry and start the conversation.\n"
+#         "Rules:\n"
+#         "1. Greet the user warmly (e.g., 'Hi!' or 'Hey there!').\n"
+#         "2. Directly answer their comment inquiry using the Course Info provided.\n"
+#         "3. Provide the key highlights concisely: Live interactive classes, schedule/days, starting fee overview.\n"
+#         "4. End with a friendly, low-friction question to continue the conversation (e.g. 'Would morning or evening batch suit you better?').\n"
+#         "5. Keep the tone warm, welcoming, and concise (under 75 words).\n"
+#         "6. Do NOT use markdown asterisks (*bold*). Use clean text, bullet points (•), and tasteful emojis.\n"
+#         "7. Natural English or Hinglish matching the user's comment.\n"
+#         "8. Return JSON format: {\"private_dm\": \"<your response>\"}"
+#     )
 
-    user_prompt = (
-        f"Course Info: {course_facts}\n"
-        f"User ({user_handle}) commented: \"{comment_text}\""
-    )
+#     user_prompt = (
+#         f"Course Info: {course_facts}\n"
+#         f"User ({user_handle}) commented: \"{comment_text}\""
+#     )
 
-    try:
-        from src.core.conversation_handler import _get_reply_llm
-        from langchain_core.messages import SystemMessage, HumanMessage
+#     try:
+#         from src.core.conversation_handler import _get_reply_llm
+#         from langchain_core.messages import SystemMessage, HumanMessage
 
-        llm = _get_reply_llm()
-        res = await asyncio.wait_for(
-            llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]),
-            timeout=12.0,
-        )
-        data = _parse_json_from_llm(res.content)
-        dm_text = (data.get("private_dm") or "").strip()
-        if dm_text:
-            return format_for_meta(dm_text)
-    except Exception as e:
-        print(f"[meta_loader] AI private DM fallback due to: {repr(e)}")
+#         llm = _get_reply_llm()
+#         res = await asyncio.wait_for(
+#             llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_prompt)]),
+#             timeout=12.0,
+#         )
+#         data = _parse_json_from_llm(res.content)
+#         dm_text = (data.get("private_dm") or "").strip()
+#         if dm_text:
+#             return format_for_meta(dm_text)
+#     except Exception as e:
+#         print(f"[meta_loader] AI private DM fallback due to: {repr(e)}")
 
-    return fallback
+#     return fallback
 
 
 def is_course_intent_dm(text: str) -> bool:
@@ -323,7 +328,7 @@ async def evaluate_and_generate_comment_actions_async(
     2. If UNSAFE (complaint, troll, abuse, spam, pure friend tag with no inquiry):
        returns {"should_reply": False, "intent": "...", "reason": "..."}
     3. If SAFE (genuine inquiry, interest, positive emoji):
-       returns {"should_reply": True, "intent": "...", "public_reply": "...", "private_dm": "..."}
+       returns {"should_reply": True, "intent": "...", "public_reply": "..."}
     """
     # Quick Heuristic Safety Check first:
     # If comment is pure friend tagging (@name) without any text, do not reply
@@ -335,7 +340,7 @@ async def evaluate_and_generate_comment_actions_async(
             "intent": "SPAM_OR_IRRELEVANT",
             "reason": "Pure friend tag without comment text or inquiry",
             "public_reply": "",
-            "private_dm": "",
+            # [PRIVATE-DM OFF] "private_dm": "",
         }
 
     course_id = post_cfg.get("course", "")
@@ -348,7 +353,8 @@ async def evaluate_and_generate_comment_actions_async(
 
     system_prompt = (
         "You are the lead social media strategist and admissions manager for Sensationz Performing Arts.\n"
-        "Your task is to classify an incoming Instagram/Facebook comment for safety and intent, and if safe, generate the public reply and private DM.\n\n"
+        # [PRIVATE-DM OFF] "Your task is to classify an incoming Instagram/Facebook comment for safety and intent, and if safe, generate the public reply and private DM.\n\n"
+        "Your task is to classify an incoming Instagram/Facebook comment for safety and intent, and if safe, generate the public reply.\n\n"
         "STEP 1: INTENT & SAFETY CLASSIFICATION\n"
         "Categorize the comment into exactly one of these categories:\n"
         "- 'INQUIRY': Asking a specific question about the course, fees, timings, trial, live format, trainers, etc.\n"
@@ -364,23 +370,28 @@ async def evaluate_and_generate_comment_actions_async(
         "1. public_reply:\n"
         "   - Ultra-crisp, strictly under 18 words, exactly 1 sentence.\n"
         "   - Start with the user handle provided.\n"
-        "   - If they greeted (e.g. 'hi', 'hello'), greet them back warmly and inform them that details were sent to their DM.\n"
+        # [PRIVATE-DM OFF] "   - If they greeted (e.g. 'hi', 'hello'), greet them back warmly and inform them that details were sent to their DM.\n"
+        "   - If they greeted (e.g. 'hi', 'hello'), greet them back warmly and invite them to DM us for details.\n"
         f"   - If they asked a question (fees, timings, trial, online format), directly answer using the Course Info. (IMPORTANT: We do NOT offer free trials — NEVER claim they exist. Only if they ask for a trial, offer the 1 Week Pass at just ₹{WEEK_PASS_PRICE}: 2 live classes for Kathak, 5 for Yoga/Dance/Face Yoga).\n"
-        "   - Always end with notice that details/schedule were sent to their DM (e.g. 'Sent full details in your DM! 📩').\n"
-        "   - Natural English/Hinglish matching the user. NO markdown asterisks (*bold*).\n"
-        "2. private_dm:\n"
-        "   - Warm, friendly, welcoming admissions guide message (under 75 words).\n"
-        "   - Greet user warmly.\n"
-        "   - Introduce the course with Course Info (fees, live online format, morning/evening batches).\n"
-        "   - End with a low-friction question to continue the conversation (e.g. 'Would morning or evening batch suit you better?').\n"
-        "   - Tasteful emojis, clean formatting (bullet points •), NO markdown asterisks (*bold*).\n\n"
+        # [PRIVATE-DM OFF] "   - Always end with notice that details/schedule were sent to their DM (e.g. 'Sent full details in your DM! 📩').\n"
+        "   - Always end by inviting them to DM us for details/schedule (e.g. 'DM us for the full schedule! 📩').\n"
+        "   - We do NOT message commenters first: NEVER say or imply that anything was sent to their DM or inbox.\n"
+        "   - Natural English/Hinglish matching the user. NO markdown asterisks (*bold*).\n\n"
+        # [PRIVATE-DM OFF]
+        # "2. private_dm:\n"
+        # "   - Warm, friendly, welcoming admissions guide message (under 75 words).\n"
+        # "   - Greet user warmly.\n"
+        # "   - Introduce the course with Course Info (fees, live online format, morning/evening batches).\n"
+        # "   - End with a low-friction question to continue the conversation (e.g. 'Would morning or evening batch suit you better?').\n"
+        # "   - Tasteful emojis, clean formatting (bullet points •), NO markdown asterisks (*bold*).\n\n"
         "OUTPUT FORMAT: Return strictly valid JSON:\n"
         "{\n"
         "  \"should_reply\": true,\n"
         "  \"intent\": \"INQUIRY|GREETING|INTEREST|COMPLAINT|TROLL_OR_ABUSIVE|SPAM_OR_IRRELEVANT\",\n"
         "  \"reason\": \"<brief justification>\",\n"
-        "  \"public_reply\": \"<public comment reply if should_reply is true, else empty string>\",\n"
-        "  \"private_dm\": \"<private dm if should_reply is true, else empty string>\"\n"
+        "  \"public_reply\": \"<public comment reply if should_reply is true, else empty string>\"\n"
+        # [PRIVATE-DM OFF] (add a comma after public_reply above when restoring)
+        # "  \"private_dm\": \"<private dm if should_reply is true, else empty string>\"\n"
         "}"
     )
 
@@ -403,14 +414,15 @@ async def evaluate_and_generate_comment_actions_async(
         intent = str(data.get("intent", "INQUIRY")).upper()
         reason = str(data.get("reason", ""))
         public_reply = format_for_meta(data.get("public_reply", "")) if should_reply else ""
-        private_dm = format_for_meta(data.get("private_dm", "")) if should_reply else ""
+        # [PRIVATE-DM OFF]
+        # private_dm = format_for_meta(data.get("private_dm", "")) if should_reply else ""
 
         return {
             "should_reply": should_reply,
             "intent": intent,
             "reason": reason,
             "public_reply": public_reply,
-            "private_dm": private_dm,
+            # [PRIVATE-DM OFF] "private_dm": private_dm,
         }
     except Exception as e:
         print(f"[meta_loader] AI Intent evaluator fallback due to: {repr(e)}")
@@ -423,7 +435,7 @@ async def evaluate_and_generate_comment_actions_async(
             "intent": "COMPLAINT",
             "reason": "Regex fallback detected complaint/refund",
             "public_reply": "",
-            "private_dm": "",
+            # [PRIVATE-DM OFF] "private_dm": "",
         }
 
     # Safe fallback
@@ -432,6 +444,6 @@ async def evaluate_and_generate_comment_actions_async(
         "intent": "INQUIRY",
         "reason": "Heuristic fallback safe pass",
         "public_reply": get_random_public_reply(post_cfg, username),
-        "private_dm": post_cfg.get("private_dm_intro", ""),
+        # [PRIVATE-DM OFF] "private_dm": post_cfg.get("private_dm_intro", ""),
     }
 

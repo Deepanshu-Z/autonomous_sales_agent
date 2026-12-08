@@ -8,21 +8,24 @@ import asyncio
 from fastapi import APIRouter, Request, Response, BackgroundTasks
 from src.core.meta_loader import (
     get_post_config,
-    get_random_public_reply,
     get_random_delay,
-    format_for_meta,
-    generate_crisp_comment_reply_async,
-    generate_ai_private_dm_async,
     evaluate_and_generate_comment_actions_async,
+    # [PRIVATE-DM OFF]
+    # get_random_public_reply,
+    # format_for_meta,
+    # generate_crisp_comment_reply_async,
+    # generate_ai_private_dm_async,
 )
 from src.services.meta_client import (
     reply_to_comment_async,
-    send_private_reply_async,
+    # [PRIVATE-DM OFF]
+    # send_private_reply_async,
 )
 from src.workers.tasks import is_complaint_or_refund
 from src.workers.batching import add_message_to_batch_async
-from src.state.chat_state import get_user_state_async, save_user_state_async, arm_followup_timer, mark_lead_activity
-from src.state.chat_history import save_message_async
+# [PRIVATE-DM OFF]
+# from src.state.chat_state import get_user_state_async, save_user_state_async, arm_followup_timer, mark_lead_activity
+# from src.state.chat_history import save_message_async
 
 router = APIRouter(prefix="/meta", tags=["Meta Automation"])
 
@@ -58,14 +61,14 @@ async def _handle_comment_async(
     1. Delay jitter to mimic human timing and avoid spam flags
     2. AI Intent & Safety Gate: evaluates comment (inquiry vs troll/complaint/spam/friend tag)
     3. If unsafe/negative/spam: suppresses auto-reply completely to protect brand
-    4. If safe: posts crisp public reply + sends tailored AI Private DM
-    5. Saves user comment & AI private DM to chat history so the DM thread has context
-    6. Registers user state with is_target_ad=True, welcome_sent=True, and arms follow-up timer
+    4. If safe: posts crisp public reply under the post. Nothing else: no private DM,
+       no chat history, no lead state, no follow-up timer (see [PRIVATE-DM OFF] below)
     """
     delay = get_random_delay()
     await asyncio.sleep(delay)
 
-    user_key = f"fb_{sender_id}" if channel == "facebook" else f"ig_{sender_id}"
+    # [PRIVATE-DM OFF]
+    # user_key = f"fb_{sender_id}" if channel == "facebook" else f"ig_{sender_id}"
 
     # 1. AI Intent & Safety Evaluation
     actions = await evaluate_and_generate_comment_actions_async(comment_text, username, post_cfg)
@@ -75,7 +78,8 @@ async def _handle_comment_async(
         return
 
     public_msg = actions.get("public_reply")
-    private_dm = actions.get("private_dm")
+    # [PRIVATE-DM OFF]
+    # private_dm = actions.get("private_dm")
 
     # 2. Public comment reply (1 sentence answering query + DM CTA)
     if public_msg:
@@ -88,50 +92,52 @@ async def _handle_comment_async(
         except Exception as e:
             print(f"[meta_routes] Error posting public comment reply for {comment_id}: {e}")
 
-    # 3. AI Private DM reply (initiates the DM thread)
-    if private_dm:
-        clean_dm = format_for_meta(private_dm)
-        try:
-            res_dm = await send_private_reply_async(comment_id, clean_dm, channel=channel)
-            if isinstance(res_dm, dict) and "error" in res_dm:
-                print(f"[meta_routes] ⚠️ Private DM API error on {comment_id}: {res_dm['error']}")
-            else:
-                print(f"[meta_routes] 📩 Sent AI private DM for comment {comment_id} to {user_key}")
-        except Exception as e:
-            print(f"[meta_routes] Error sending private DM for comment {comment_id}: {e}")
+    # [PRIVATE-DM OFF] Comments get the public reply only; we DM someone only after they DM us.
+    # To restore: un-comment everything tagged [PRIVATE-DM OFF] (also in meta_loader.py and meta_client.py).
+    # # 3. AI Private DM reply (initiates the DM thread)
+    # if private_dm:
+    #     clean_dm = format_for_meta(private_dm)
+    #     try:
+    #         res_dm = await send_private_reply_async(comment_id, clean_dm, channel=channel)
+    #         if isinstance(res_dm, dict) and "error" in res_dm:
+    #             print(f"[meta_routes] ⚠️ Private DM API error on {comment_id}: {res_dm['error']}")
+    #         else:
+    #             print(f"[meta_routes] 📩 Sent AI private DM for comment {comment_id} to {user_key}")
+    #     except Exception as e:
+    #         print(f"[meta_routes] Error sending private DM for comment {comment_id}: {e}")
 
-    # 4. Save initial interaction to chat history so upcoming DM messages have context
-    try:
-        if comment_text:
-            await save_message_async(user_key, "user", f"[Comment on post]: {comment_text}")
-        if private_dm:
-            await save_message_async(user_key, "assistant", private_dm)
-    except Exception as e:
-        print(f"[meta_routes] Error saving comment history for {user_key}: {e}")
+    # # 4. Save initial interaction to chat history so upcoming DM messages have context
+    # try:
+    #     if comment_text:
+    #         await save_message_async(user_key, "user", f"[Comment on post]: {comment_text}")
+    #     if private_dm:
+    #         await save_message_async(user_key, "assistant", private_dm)
+    # except Exception as e:
+    #     print(f"[meta_routes] Error saving comment history for {user_key}: {e}")
 
-    # 4. Mark user session as active target lead with welcome_sent=True
-    try:
-        state = await get_user_state_async(user_key)
-        mark_lead_activity(state)
-        from src.core import kb_loader
-        detected_course = kb_loader.detect_course_from_text(comment_text) if comment_text else None
-        resolved_course = detected_course or post_cfg.get("course")
-        if resolved_course in ("all", "any", "*"):
-            resolved_course = None
+    # # 4. Mark user session as active target lead with welcome_sent=True
+    # try:
+    #     state = await get_user_state_async(user_key)
+    #     mark_lead_activity(state)
+    #     from src.core import kb_loader
+    #     detected_course = kb_loader.detect_course_from_text(comment_text) if comment_text else None
+    #     resolved_course = detected_course or post_cfg.get("course")
+    #     if resolved_course in ("all", "any", "*"):
+    #         resolved_course = None
 
-        state.update({
-            "is_target_ad": True,
-            "welcome_sent": True,
-            "ad_id": post_cfg.get("ad_id") or post_cfg.get("master_ad_id"),
-            "source_post_id": post_id,
-            "course": resolved_course,
-            "channel": channel,
-            "username": username,
-        })
-        arm_followup_timer(state, topic="course intro")
-        await save_user_state_async(user_key, state)
-    except Exception as e:
-        print(f"[meta_routes] Error setting state for {user_key}: {e}")
+    #     state.update({
+    #         "is_target_ad": True,
+    #         "welcome_sent": True,
+    #         "ad_id": post_cfg.get("ad_id") or post_cfg.get("master_ad_id"),
+    #         "source_post_id": post_id,
+    #         "course": resolved_course,
+    #         "channel": channel,
+    #         "username": username,
+    #     })
+    #     arm_followup_timer(state, topic="course intro")
+    #     await save_user_state_async(user_key, state)
+    # except Exception as e:
+    #     print(f"[meta_routes] Error setting state for {user_key}: {e}")
 
 
 @router.post("/webhook")

@@ -9,6 +9,12 @@
     "use_ai_private_dms": true,
     "allow_all_dms": true
   },
+  "_private_dm_off_note": "Comments get a public reply only. use_ai_private_dms, use_ai_comment_replies and private_dm_intro are unused while [PRIVATE-DM OFF]. The old replies below are kept for restoring (JSON has no comments).",
+  "_private_dm_off_public_replies": [
+    "Hey @{username}, sent you the complete details and schedule in your DMs! Please check your Message Requests 📩",
+    "Hi @{username}! Just DM'd you all the course info and class details. Check your inbox/requests! ✨",
+    "Hello @{username}, check your DMs! All the info has been sent right to your inbox 📩"
+  ],
   "posts": [
     {
       "campaign_name": "Ladies Dance - Facebook",
@@ -19,9 +25,9 @@
       "is_active": true,
       "trigger_keywords": [],
       "public_replies": [
-        "Hey @{username}, sent you the complete details and schedule in your DMs! Please check your Message Requests 📩",
-        "Hi @{username}! Just DM'd you all the course info and class details. Check your inbox/requests! ✨",
-        "Hello @{username}, check your DMs! All the info has been sent right to your inbox 📩"
+        "Hi @{username}! Send us a DM and we'll share the full details and schedule 📩",
+        "Hey @{username}, thanks for your interest! DM us for class timings and fees ✨",
+        "Hello @{username}, drop us a message and we'll help you pick the right batch 😊"
       ],
       "private_dm_intro": "Hi! Thanks for checking out our Ladies Dance post. 😊 Here are the details:\n\n💃 Live Online Ladies Dance Classes\n📅 Monday–Friday\n👩‍🏫 Expert choreographers\n💰 Special ₹600 / 3-month offer!\n\nWould you like me to share the class timings?"
     },
@@ -34,9 +40,9 @@
       "is_active": true,
       "trigger_keywords": [],
       "public_replies": [
-        "Hey @{username}, sent you the complete details and schedule in your DMs! Please check your Message Requests 📩",
-        "Hi @{username}! Just DM'd you all the course info and class details. Check your inbox/requests! ✨",
-        "Hello @{username}, check your DMs! All the info has been sent right to your inbox 📩"
+        "Hi @{username}! Send us a DM and we'll share the full details and schedule 📩",
+        "Hey @{username}, thanks for your interest! DM us for class timings and fees ✨",
+        "Hello @{username}, drop us a message and we'll help you pick the right batch 😊"
       ],
       "private_dm_intro": "Hi! Thanks for checking out our Ladies Dance post. 😊 Here are the details:\n\n💃 Live Online Ladies Dance Classes\n📅 Monday–Friday\n👩‍🏫 Expert choreographers\n💰 Special ₹600 / 3-month offer!\n\nWould you like me to share the class timings?"
     },
@@ -49,9 +55,9 @@
       "is_active": true,
       "trigger_keywords": [],
       "public_replies": [
-        "Hey @{username}, sent you the complete details and schedule in your DMs! Please check your Message Requests 📩",
-        "Hi @{username}! Just DM'd you all the course info and class details. Check your inbox/requests! ✨",
-        "Hello @{username}, check your DMs! All the info has been sent right to your inbox 📩"
+        "Hi @{username}! Send us a DM and we'll share the full details and schedule 📩",
+        "Hey @{username}, thanks for your interest! DM us for class timings and fees ✨",
+        "Hello @{username}, drop us a message and we'll help you pick the right batch 😊"
       ],
       "private_dm_intro": "Hi! Thanks for checking out our Yoga post. 😊 Here are the details:\n\n🧘 Live Online Classes\n📅 Monday–Friday\n💰 Special ₹600 / 3-month offer available!\n\nWould you like me to share the class timings?"
     },
@@ -64,9 +70,9 @@
       "is_active": true,
       "trigger_keywords": [],
       "public_replies": [
-        "Hey @{username}, sent you the complete details and schedule in your DMs! Please check your Message Requests 📩",
-        "Hi @{username}! Just DM'd you all the course info and class details. Check your inbox/requests! ✨",
-        "Hello @{username}, check your DMs! All the info has been sent right to your inbox 📩"
+        "Hi @{username}! Send us a DM and we'll share the full details and schedule 📩",
+        "Hey @{username}, thanks for your interest! DM us for class timings and fees ✨",
+        "Hello @{username}, drop us a message and we'll help you pick the right batch 😊"
       ],
       "private_dm_intro": "Hi! Thanks for checking out our Yoga post. 😊 Here are the details:\n\n🧘 Live Online Classes\n📅 Monday–Friday\n💰 Special ₹600 / 3-month offer available!\n\nWould you like me to share the class timings?"
     },
@@ -76,9 +82,9 @@
       "is_active": true,
       "trigger_keywords": [],
       "public_replies": [
-        "Hey @{username}, sent you the complete details and schedule in your DMs! Please check your Message Requests 📩",
-        "Hi @{username}! Just DM'd you all the course info and class details. Check your inbox/requests! ✨",
-        "Hello @{username}, check your DMs! All the info has been sent right to your inbox 📩"
+        "Hi @{username}! Send us a DM and we'll share the full details and schedule 📩",
+        "Hey @{username}, thanks for your interest! DM us for class timings and fees ✨",
+        "Hello @{username}, drop us a message and we'll help you pick the right batch 😊"
       ],
       "private_dm_intro": "Hi! Thanks for checking out our Yoga post. 😊 Here are the details:\n\n🧘 Live Online Classes\n📅 Monday–Friday\n💰 Special offer available!\n\nWould you like me to share the class timings?"
     },
@@ -88,9 +94,9 @@
       "is_active": true,
       "trigger_keywords": [],
       "public_replies": [
-        "Hey @{username}, sent you the complete details and schedule in your DMs! Please check your Message Requests 📩",
-        "Hi @{username}! Just DM'd you all the course info and class details. Check your inbox/requests! ✨",
-        "Hello @{username}, check your DMs! All the info has been sent right to your inbox 📩"
+        "Hi @{username}! Send us a DM and we'll share the full details and schedule 📩",
+        "Hey @{username}, thanks for your interest! DM us for class timings and fees ✨",
+        "Hello @{username}, drop us a message and we'll help you pick the right batch 😊"
       ],
       "private_dm_intro": "Hi! Thanks for checking out our Kathak post. 😊 Here are the details:\n\n💃 Live Online Classes\n📅 Monday–Friday\n💰 Special offer available!\n\nWould you like me to share the batch timings?"
     },
@@ -100,9 +106,9 @@
       "is_active": true,
       "trigger_keywords": [],
       "public_replies": [
-        "Hey @{username}, sent you the complete details and schedule in your DMs! Please check your Message Requests 📩",
-        "Hi @{username}! Just DM'd you all the course info and class details. Check your inbox/requests! ✨",
-        "Hello @{username}, check your DMs! All the info has been sent right to your inbox 📩"
+        "Hi @{username}! Send us a DM and we'll share the full details and schedule 📩",
+        "Hey @{username}, thanks for your interest! DM us for class timings and fees ✨",
+        "Hello @{username}, drop us a message and we'll help you pick the right batch 😊"
       ],
       "private_dm_intro": "Hi! Thanks for checking out our Yoga post. 😊 Here are the details:\n\n🧘 Live Online Classes\n📅 Monday–Friday\n💰 Special offer available!\n\nWould you like me to share the class timings?"
     },
@@ -113,9 +119,9 @@
       "is_active": true,
       "trigger_keywords": [],
       "public_replies": [
-        "Hey @{username}, sent you the complete details and schedule in your DMs! Please check your Message Requests 📩",
-        "Hi @{username}! Just DM'd you all the course info and class details. Check your inbox/requests! ✨",
-        "Hello @{username}, check your DMs! All the info has been sent right to your inbox 📩"
+        "Hi @{username}! Send us a DM and we'll share the full details and schedule 📩",
+        "Hey @{username}, thanks for your interest! DM us for class timings and fees ✨",
+        "Hello @{username}, drop us a message and we'll help you pick the right batch 😊"
       ],
       "private_dm_intro": "Hi! Thanks for checking out our page! 😊 We offer live interactive classes in Dance, Yoga, Music, and Fitness. Which course are you interested in exploring?"
     }

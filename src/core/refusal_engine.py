@@ -298,8 +298,23 @@ async def evaluate_refusal_async(
     history_snippet = "\n".join(recent_context) if recent_context else "No prior history."
 
     refusal_stage = state.get("refusal_stage", 0)
+
+    # A QR-sent / paid customer is never assigned a human, so the engine must not promise one (it did: "our senior
+    # specialist will contact you"). Judged from state, not text.
+    from src.state.chat_state import is_protected_from_agent_assignment
+    no_human_note = ""
+    if is_protected_from_agent_assignment(state)[0]:
+        no_human_note = (
+            "NO HUMAN FOLLOW-UP: this customer already has a payment QR / is enrolled, so NO agent, coordinator or specialist "
+            "will be assigned, call or message them. This OVERRIDES every example above: in `reply_message` NEVER say or imply "
+            "that anyone from our team will reach out, connect, call, step in or take over. If they have a problem only people "
+            "can fix, tell them our Customer Support team can help and share these numbers:\n"
+            f"{kb_loader.format_support_executives_display()}\n"
+            "For a plain decline or an objection we can answer, just accept or answer warmly WITHOUT listing the numbers.\n\n"
+        )
     user_payload = (
         f"{course_context_str}\n"
+        f"{no_human_note}"
         f"Current Refusal Stage: {refusal_stage} (0=new refusal, 1=we asked why — customer is now answering, 2=solution offered, 3=escalated)\n"
         f"Customer Message: \"{text}\"\n\n"
         f"Recent History:\n{history_snippet}\n\n"

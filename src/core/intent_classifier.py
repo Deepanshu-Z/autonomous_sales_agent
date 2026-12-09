@@ -1472,7 +1472,9 @@ def apply_extraction_to_state(state: Dict[str, Any], flags: Dict[str, Any]) -> D
                 (flags.get("selected_package"), booked("package", "selected_duration")),
             )
             flags = dict(flags)
-            flags["paid_change_requested"] = bool(flags.get("wants_schedule_change")) or any(want and want != have for want, have in asked)
+            # A QUESTION that merely mentions another duration / time ("app me 3 month ka 1200 dikha raha") is not a change request.
+            flags["paid_change_requested"] = bool(flags.get("wants_schedule_change")) or (
+                is_selection_turn and any(want and want != have for want, have in asked))
             # The start date is fixed at payment too: never saved afterwards (the Gmail staging payload reads it, so a
             # new date would silently move a paid enrollment). Not compared like the slots above: the classifier keeps
             # echoing a date from the transcript on later turns; asking to change it is wants_schedule_change.

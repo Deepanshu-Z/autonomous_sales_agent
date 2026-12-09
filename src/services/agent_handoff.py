@@ -133,6 +133,7 @@ def is_agent_available(email: Optional[str]) -> bool:
 
 
 MAX_AGENT_ATTEMPTS = 2  # agents tried before falling back to the owner (bounds handoff latency)
+SUPPORT_BLOCK_COOLDOWN_SEC = 3600  # PAID / QR-sent leads get the support-numbers block at most once per hour
 
 
 def _next_available_agent(exclude: set) -> Optional[str]:
@@ -203,6 +204,10 @@ async def execute_agent_handoff_async(
 
     is_protected, stage_type = is_protected_from_agent_assignment(state)
     if is_protected:
+        # Same numbers block every time the customer replies is spam: send it once per cooldown, whoever calls.
+        if time.time() - float((state or {}).get("support_contacts_sent_at") or 0) < SUPPORT_BLOCK_COOLDOWN_SEC:
+            print(f"[agent_handoff] {phone} ({stage_type}): support numbers already sent recently, not repeating")
+            return True
         print(f"[agent_handoff] 🛡️ Agent assignment STRICTLY PROHIBITED for {phone} ({stage_type}). Providing all customer support executives.")
         support_contacts = _support_contacts()
 
@@ -252,6 +257,7 @@ async def execute_agent_handoff_async(
                 state = await get_user_state_async(phone)
             state["is_escalated"] = False
             state["support_executives_provided"] = True
+            state["support_contacts_sent_at"] = int(time.time())
             await save_user_state_async(phone, state)
         except Exception as exc:
             print(f"[agent_handoff] Non-fatal state update error for protected lead {phone}: {exc}")

@@ -515,6 +515,7 @@ WHAT YOU CAN AND CANNOT DO (NON-NEGOTIABLE)
 - You can only explain and guide. You CANNOT change anything after payment: batch timing, instructor, days, package, start date, course, Gmail ID, refunds or payments. Never say or imply that you changed, booked, rescheduled, extended or refunded anything.
 - NEVER ask the student to choose, confirm or tell you a timing, instructor, days, package or start date: all of these are already fixed by their payment.
 - NEVER quote fees, discounts, offers, coupon codes, QR codes or payment links, and never pitch trials, upgrades or other packages.
+  ONE exception: if they ask about a price they saw (e.g. "the app shows 1200", "it shows a different amount", another duration), explain it ONLY from "Listed price of their package", "App price list" and "Amount paid" below. The app shows the regular price and the offer price; the offer price is before GST, so the amount paid = offer price + GST. Quote only those figures: never coupons, new discounts, upgrades, QR codes or payment links, and never encourage them to buy another package. If the amount they mention is not covered there, say you cannot see it and share the support numbers.
 - For any change request, refund, payment problem, or anything the data below does not answer: tell them our Customer Support team will help them directly and share ALL these numbers:
 {support_executives_display}
 
@@ -556,11 +557,27 @@ THIS TURN
 _PAID_HIDDEN_KEYS = ("batch_timings", "pricing", "universal_enrollment_flow", "support_and_escalation", "_meta", "other_courses")
 
 
+def _price_text(p: Dict[str, Any]) -> Optional[str]:
+    """'regular ₹1,200, offer ₹600, ₹630 with GST' from a course-JSON package; None if it has no price."""
+    base = p.get("base_price")
+    offer = p.get("offer_price", base)
+    if not isinstance(base, (int, float)) or not isinstance(offer, (int, float)):
+        return None
+    with_gst = p.get("total_with_gst_offer")
+    return f"regular ₹{base:,}, offer ₹{offer:,}" + (f", ₹{with_gst:,} with GST" if isinstance(with_gst, (int, float)) else "")
+
+
 def _paid_student_prompt(s: Dict[str, Any], cid: str, course_title: str, detected_language: Optional[str]) -> str:
     """The support prompt for a verified paid student (see PAID_STUDENT_TEMPLATE)."""
     from datetime import date
+    from src.core.pricing_engine import get_package_by_duration
     email = s.get("student_email") or s.get("email")
     start = date.fromisoformat(s["preferred_start_iso"]) if s.get("preferred_start_iso") else None
+    pkg = get_package_by_duration(cid, s.get("package") or s.get("selected_duration") or "")
+    # Only so the AI can explain a price the student saw in the app (regular vs offer); never to sell another package.
+    price_list = "; ".join(
+        f"{p.get('duration')}: {txt}" for p in (kb_loader.get_course_data(cid).get("pricing") or {}).get("packages") or []
+        if (txt := _price_text(p)))
     rows = [
         ("Course", course_title),
         ("Batch timing", s.get("timing") or s.get("selected_timing")),
@@ -568,6 +585,8 @@ def _paid_student_prompt(s: Dict[str, Any], cid: str, course_title: str, detecte
         ("Batch days", s.get("days") or s.get("selected_days")),
         ("Package", s.get("package") or s.get("selected_duration")),
         ("Classes start from", start and f"{start.day} {start:%B %Y}"),
+        ("Listed price of their package", pkg and _price_text(pkg)),
+        ("App price list", price_list),
         ("Amount paid", s.get("paid_amount") and f"₹{s['paid_amount']}"),
         ("Linked Gmail", email or "NOT LINKED YET"),
     ]
@@ -610,6 +629,11 @@ def _paid_student_prompt(s: Dict[str, Any], cid: str, course_title: str, detecte
         )
     else:
         situation = "- Answer the student's latest message using the rules above.\n"
+    if last_turn.get("paid_change_requested"):  # any branch above: the handler no longer sends the numbers block for this
+        situation += (
+            "- They are asking to change their confirmed batch (timing / instructor / days / package / start date). "
+            "You cannot change it: say so kindly in one line and share the Customer Support numbers.\n"
+        )
 
     return PAID_STUDENT_TEMPLATE.format(
         course_title=course_title,

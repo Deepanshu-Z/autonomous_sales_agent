@@ -2055,18 +2055,13 @@ async def _handle_conversation_turn_unlocked(
 
     # Check for Human Agent Escalation (Chat handoff to CRM sales agent)
     # Note: Customer Support Executives handle phone calls directly; phone requests do not trigger chat handoff.
-    # A paid student asking for another timing / teacher / days / package gets the same path: the handoff sees PAID,
-    # sends the Customer Support numbers and keeps the bot active (the bot cannot change anything after payment).
-    if (
-        (last_turn.get("requests_human_agent") or last_turn.get("intent") == "AGENT_REQUEST") and not last_turn.get("wants_phone_call")
-    ) or last_turn.get("paid_change_requested"):
+    # Only an EXPLICIT request for a human lands here. A paid student asking to change their batch (paid_change_requested)
+    # is answered by the AI like any other message: its prompt says it cannot change anything and shares the support numbers.
+    if (last_turn.get("requests_human_agent") or last_turn.get("intent") == "AGENT_REQUEST") and not last_turn.get("wants_phone_call"):
         await execute_agent_handoff_async(
             phone,
             user_reply_text=reply_text,
-            escalation_reason=(
-                f"Paid student asked to change batch: {text_clean[:50]}" if last_turn.get("paid_change_requested")
-                else f"Customer requested agent: {last_turn.get('question_summary') or text_clean[:50]}"
-            ),
+            escalation_reason=f"Customer requested agent: {last_turn.get('question_summary') or text_clean[:50]}",
             start_time=start_time,
         )
         return {"status": "handed_off", "reply": reply_text}
@@ -2147,7 +2142,7 @@ async def _handle_conversation_turn_unlocked(
             last_turn.get("is_disinterested")
             or last_turn.get("is_complaint_or_refund")
             or last_turn.get("intent") in ("COMPLAINT", "DISINTEREST")
-            or current_refusal_stage > 0
+            or 0 < current_refusal_stage < 3  # stage 3 = already closed out: later messages get the normal AI reply, not a re-run
         )
 
     if is_refusal_or_complaint:
@@ -2206,30 +2201,38 @@ async def _handle_conversation_turn_unlocked(
             if resolution == "ESCALATE_TO_AGENT":
                 from src.state.chat_state import is_protected_from_agent_assignment
                 is_prot, stage_type = is_protected_from_agent_assignment(new_state)
-                # Save this turn's state BEFORE the handoff: the handoff reloads it and adds the
-                # escalation / assigned agent. (Saving new_state AFTER it used to wipe both.)
-                await save_user_state_async(phone, new_state)
-                if is_prot:
+                if is_prot and not (eval_res or {}).get("has_risk_or_legal"):
+                    # QR-sent / paid lead who just declines or objects: nobody is assigned, so no handoff and no
+                    # canned numbers block. The engine's own reply (not the "team will connect" notice) goes out
+                    # through the normal path below.
+                    reply_text = refusal_msg
+                else:
+                    # Save this turn's state BEFORE the handoff: the handoff reloads it and adds the
+                    # escalation / assigned agent. (Saving new_state AFTER it used to wipe both.)
+                    await save_user_state_async(phone, new_state)
+                    if is_prot:
+                        # Refund / legal / harassment from a paid or QR-sent lead: only a human can resolve it,
+                        # so they get the support numbers (sent once, see agent_handoff).
+                        await execute_agent_handoff_async(
+                            phone,
+                            user_reply_text=None,
+                            escalation_reason=(eval_res or {}).get("escalation_reason")
+                            or f"Refusal for {stage_type}: {text_clean[:50]}",
+                            start_time=start_time,
+                            send_connecting_notice=False,
+                        )
+                        return {"status": "support_provided_refusal", "reply": ""}
+
+                    # The notice is sent BY the handoff, and only once an agent really owns the chat.
                     await execute_agent_handoff_async(
                         phone,
-                        user_reply_text=None,
+                        user_reply_text=_format_for_whatsapp(_ESCALATION_NOTICE),
                         escalation_reason=(eval_res or {}).get("escalation_reason")
-                        or f"Refusal for {stage_type}: {text_clean[:50]}",
+                        or f"Refusal escalation: {text_clean[:50]}",
                         start_time=start_time,
                         send_connecting_notice=False,
                     )
-                    return {"status": "support_provided_refusal", "reply": ""}
-
-                # The notice is sent BY the handoff, and only once an agent really owns the chat.
-                await execute_agent_handoff_async(
-                    phone,
-                    user_reply_text=_format_for_whatsapp(_ESCALATION_NOTICE),
-                    escalation_reason=(eval_res or {}).get("escalation_reason")
-                    or f"Refusal escalation: {text_clean[:50]}",
-                    start_time=start_time,
-                    send_connecting_notice=False,
-                )
-                return {"status": "handed_off_refusal", "reply": clean_reply}
+                    return {"status": "handed_off_refusal", "reply": clean_reply}
 
     # ── Separate Message #1 and Message #2 (Strict JSON with fallback) ───────
     main_reply = reply_text

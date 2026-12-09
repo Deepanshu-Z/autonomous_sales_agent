@@ -30,15 +30,17 @@ assert turn(PAID, customer_intent="QUESTION", wants_schedule_change=True)[0] is 
 assert turn(PAID, customer_intent="QUESTION", question_summary="Inquiry about class timing for Madhuri mam")[0] is False
 assert turn(PAID, customer_intent="QUESTION", selected_teacher="madhuri mam")[0] is False        # her own teacher
 assert turn(PAID, customer_intent="TIMING_SELECTION", selected_timing="4:00 PM to 5:00 PM")[0] is False  # her own batch
+# "App me 3 month ka 1200 dikha raha": a price QUESTION that names another duration is NOT a change request.
+assert turn(PAID, customer_intent="QUESTION", selected_package="6 Months")[0] is False
 
 assert not turn({"course": "kathak"}, **want_6_7)[0]                                           # unpaid lead: normal selection
 
 # Start date is fixed at payment: a new date is a change request and never reaches state (Gmail staging reads it).
-flag, ns = turn(PAID, customer_intent="OTHER", preferred_start_date="1 dec")  # classifier echoing an old date on "Ok"
+flag, ns = turn(PAID, customer_intent="OTHER", preferred_start_date="next month")  # classifier echoing an old date on "Ok"
 assert flag is False and not ns.get("preferred_start_iso"), (flag, ns.get("preferred_start_iso"))  # no loop, still frozen
-flag, ns = turn(PAID, customer_intent="QUESTION", preferred_start_date="1 dec", wants_schedule_change=True)
+flag, ns = turn(PAID, customer_intent="QUESTION", preferred_start_date="next month", wants_schedule_change=True)
 assert flag is True and not ns.get("preferred_start_iso")                                   # real date-change request
-assert turn({"course": "kathak"}, customer_intent="OTHER", preferred_start_date="1 dec")[1]["preferred_start_iso"]  # unpaid: saved
+assert turn({"course": "kathak"}, customer_intent="OTHER", preferred_start_date="next month")[1]["preferred_start_iso"]  # unpaid: saved
 
 # The AI of a paid student only ever sees their own batch, so it has no other timing to offer.
 from src.core.prompt import format_system_prompt
@@ -46,6 +48,18 @@ paid_prompt = format_system_prompt(dict(PAID))
 assert "4:00 PM to 5:00 PM" in paid_prompt and "Customer Support" in paid_prompt
 assert all(t not in paid_prompt for t in ("5:00 PM to 6:00 PM", "6:00 PM to 7:00 PM", "8:00 PM to 9:00 PM")), "paid prompt leaks other batches"
 assert "6:00 PM to 7:00 PM" in format_system_prompt({"course": "kathak"})                     # unpaid lead still sees every batch
+
+# The paid student's AI can explain the price of THEIR OWN package (regular vs offer), so "app shows 1200, I paid 600"
+# is answered by the AI instead of Customer Support; a flagged change request tells it to say "cannot change" + numbers.
+from src.core.pricing_engine import get_package_by_duration
+own = get_package_by_duration("kathak", "3 Months")
+assert f"regular ₹{own['base_price']:,}, offer ₹{own['offer_price']:,}" in paid_prompt, "own package price missing"
+from src.core import kb_loader
+for p in kb_loader.get_course_data("kathak")["pricing"]["packages"]:  # "app shows 3 month 1200" while booked 1 month
+    assert f"{p['duration']}: regular ₹{p['base_price']:,}, offer ₹{p['offer_price']:,}" in paid_prompt, p["duration"]
+assert "the amount paid = offer price + GST" in paid_prompt  # the offer price excludes GST: ₹600 offer, ₹630 paid
+assert "cannot change it" not in paid_prompt
+assert "cannot change it" in format_system_prompt(dict(PAID, _last_turn={"paid_change_requested": True}))
 
 # A paid student gets the support prompt, never the sales funnel (micro-choices, start-date selling, fees).
 for sales_rule in ("SALES OBJECTIVE", "mostly subah free", "FUTURE START DATE", "lock in their package", "Total Payable", "kaunsa package"):

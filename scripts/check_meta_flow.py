@@ -49,4 +49,46 @@ for phone in ("ig_1", "fb_1"):
         assert tasks.check_target_ad("hi", referral, phone)[0], (phone, referral)
 assert not tasks.check_target_ad("hi", ad, "919999000555")[0], "WhatsApp ad filter must be unchanged"
 
-print("OK: comments get a public reply only; all IG/FB DMs are answered; WhatsApp filter unchanged")
+# META_LOG_ONLY: the same comment + DM + standby event is logged and nothing runs; with the switch off it does run.
+from fastapi import BackgroundTasks
+from src.state import chat_state
+
+BODY = {"object": "instagram", "entry": [{
+    "id": "PAGE1",
+    "changes": [{"field": "comments", "value": {"id": "c9", "text": "fees?", "from": {"id": "u9", "username": "asha"}, "media": {"id": "m9"}}}],
+    "messaging": [{"sender": {"id": "u9"}, "message": {"text": "hi"}}],
+    "standby": [{"sender": {"id": "u9"}, "recipient": {"id": "PAGE1"}}],
+}]}
+enqueued, escalated = [], []
+
+
+class _Req:
+    async def json(self): return BODY
+
+
+async def _enqueue(phone, text, referral=None): enqueued.append((phone, text))
+async def _escalate(user_key): escalated.append(user_key)
+
+
+meta_routes.add_message_to_batch_async = _enqueue
+chat_state.mark_escalated_async = _escalate
+os.environ["META_PAGE_ID"] = "PAGE1"
+
+
+def _receive():
+    sent.clear(), enqueued.clear(), escalated.clear()
+    bg = BackgroundTasks()
+    assert asyncio.run(meta_routes.receive_meta_webhook(_Req(), bg)) == {"status": "ok"}
+    return bg
+
+
+for value in ("true", "1", "YES"):
+    os.environ["META_LOG_ONLY"] = value
+    bg = _receive()
+    assert not (bg.tasks or sent or enqueued or escalated), (value, bg.tasks, sent, enqueued, escalated)
+
+os.environ["META_LOG_ONLY"] = "False"
+bg = _receive()
+assert len(bg.tasks) == 1 and enqueued == [("ig_u9", "hi")] and escalated == ["ig_u9"], (bg.tasks, enqueued, escalated)
+
+print("OK: comments get a public reply only; all IG/FB DMs are answered; WhatsApp filter unchanged; META_LOG_ONLY sends nothing")

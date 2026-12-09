@@ -4,6 +4,7 @@ Zero hardcoding: all endpoints, filtering, templates, and delay jitter loaded vi
 """
 
 import os
+import json
 import asyncio
 from fastapi import APIRouter, Request, Response, BackgroundTasks
 from src.core.meta_loader import (
@@ -147,6 +148,12 @@ async def receive_meta_webhook(request: Request, background_tasks: BackgroundTas
         body = await request.json()
     except Exception:
         return {"status": "invalid json"}
+
+    # Observe-only switch: log the raw event and answer 200 before anything can reply, call the LLM,
+    # or write to Redis/Supabase. Remember to turn it off: while it is on, the bot is silent on IG/FB.
+    if os.getenv("META_LOG_ONLY", "").strip().lower() in ("1", "true", "yes"):
+        print(f"[meta_routes] 👀 LOG-ONLY (META_LOG_ONLY is on, nothing is sent): {json.dumps(body, ensure_ascii=False)}")
+        return {"status": "ok"}
 
     page_id = os.getenv("META_PAGE_ID", "").strip()
     obj_type = str(body.get("object") or "").lower()

@@ -4,6 +4,7 @@ Zero hardcoding: dynamically reads token, base url, and API version.
 """
 
 import os
+import hashlib
 import httpx
 from typing import Optional
 from dotenv import load_dotenv
@@ -12,6 +13,10 @@ from src.core.meta_loader import get_meta_settings
 load_dotenv()
 
 _async_client: httpx.AsyncClient = None
+
+# Meta fetches the media itself before it answers: measured 9-26 s even for a 2 MB video, so the 12 s
+# client default turned every video into a "failure" and the caller fell back to pasting the raw URL.
+MEDIA_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
 
 
 def _get_client() -> httpx.AsyncClient:
@@ -25,7 +30,7 @@ def _get_client() -> httpx.AsyncClient:
     return _async_client
 
 
-async def _meta_post(endpoint: str, payload: dict, channel: Optional[str] = None) -> dict:
+async def _meta_post(endpoint: str, payload: dict, channel: Optional[str] = None, timeout=httpx.USE_CLIENT_DEFAULT) -> dict:
     """Unified POST caller for all Meta Graph API endpoints with dual token support."""
     fb_token = os.getenv("FACEBOOK_PAGE_ACCESS_TOKEN", "").strip()
     ig_token = os.getenv("META_PAGE_ACCESS_TOKEN", "").strip()
@@ -58,7 +63,7 @@ async def _meta_post(endpoint: str, payload: dict, channel: Optional[str] = None
 
     try:
         client = _get_client()
-        resp = await client.post(url, json=payload, headers=headers)
+        resp = await client.post(url, json=payload, headers=headers, timeout=timeout)
         data = resp.json()
         if resp.status_code >= 400:
             print(f"[meta_client] API error ({resp.status_code}) on {endpoint}: {data}")
@@ -111,15 +116,64 @@ async def send_quick_replies_async(recipient_id: str, message: str, buttons: lis
     return await _meta_post("me/messages", payload, channel=channel)
 
 
+def _attachment_key(media_url: str, channel: Optional[str]) -> str:
+    return f"meta_att:{channel or 'instagram'}:{hashlib.sha1(media_url.encode()).hexdigest()}"
+
+
+async def upload_attachment_async(media_url: str, media_type: str, channel: Optional[str] = None) -> Optional[str]:
+    """
+    Uploads media to Meta once and returns its reusable attachment_id, cached in Redis per channel + URL.
+    Only the first upload pays Meta's 10-25 s fetch; every later send by id takes about a second.
+    Returns None when the upload fails (the caller then sends the plain URL).
+    ponytail: ids are never expired proactively; a send that fails by id but works by URL drops the cached id.
+    """
+    from src.services.redis_client import get_async_redis_connection
+
+    key = _attachment_key(media_url, channel)
+    try:
+        cached = await get_async_redis_connection().get(key)
+    except Exception as e:  # Redis down: still works, just uploads every time
+        print(f"[meta_client] attachment cache read failed: {e}")
+        cached = None
+    if cached:
+        return str(cached)
+
+    body = {"message": {"attachment": {"type": media_type, "payload": {"url": media_url, "is_reusable": True}}}}
+    if channel != "facebook":
+        body["platform"] = "instagram"
+    res = await _meta_post("me/message_attachments", body, channel=channel, timeout=MEDIA_TIMEOUT)
+    attachment_id = res.get("attachment_id") if isinstance(res, dict) else None
+    if not attachment_id:
+        return None
+    try:
+        await get_async_redis_connection().set(key, str(attachment_id))
+    except Exception as e:
+        print(f"[meta_client] attachment cache write failed: {e}")
+    return str(attachment_id)
+
+
 async def send_media_message_async(recipient_id: str, media_type: str, media_url: str, channel: Optional[str] = None) -> dict:
     """Sends a media attachment (video, image, audio) to an Instagram/Facebook user."""
-    payload = {
-        "recipient": {"id": recipient_id},
-        "message": {
-            "attachment": {
-                "type": media_type,
-                "payload": {"url": media_url, "is_reusable": True},
-            }
-        },
-    }
-    return await _meta_post("me/messages", payload, channel=channel)
+    def message(payload: dict) -> dict:
+        return {"recipient": {"id": recipient_id}, "message": {"attachment": {"type": media_type, "payload": payload}}}
+
+    def failed(res) -> bool:
+        return isinstance(res, dict) and "error" in res
+
+    # Videos are the same few files for every customer, so they are uploaded once and sent by id.
+    # Images (the per-customer payment QR) are one-off URLs: sent directly.
+    attachment_id = await upload_attachment_async(media_url, media_type, channel) if media_type == "video" else None
+    if attachment_id:
+        res = await _meta_post("me/messages", message({"attachment_id": attachment_id}), channel=channel, timeout=MEDIA_TIMEOUT)
+        if not failed(res):
+            return res
+
+    res = await _meta_post("me/messages", message({"url": media_url, "is_reusable": True}), channel=channel, timeout=MEDIA_TIMEOUT)
+    if attachment_id and not failed(res):
+        # The URL worked where the cached id did not: the id is stale, so re-upload on the next send.
+        try:
+            from src.services.redis_client import get_async_redis_connection
+            await get_async_redis_connection().delete(_attachment_key(media_url, channel))
+        except Exception:
+            pass
+    return res

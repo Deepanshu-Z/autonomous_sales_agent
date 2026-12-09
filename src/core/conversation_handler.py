@@ -67,6 +67,10 @@ from src.state.chat_state import (
     advance_stage,
 )
 from src.state.payment_status import is_payment_verified
+from src.core.helpers.contact_phone import (
+    channel_of, is_meta_user_key, parse_mobile_number, looks_like_number_attempt,
+    ask_missing_details, noted, retype_number_reply,
+)
 
 QR_REUSE_MARGIN_SEC = 600  # a QR closing within 10 min is not re-sent: a fresh one is made instead
 
@@ -299,11 +303,39 @@ async def handle_incoming_message(
         # don't re-send the "Successfully Linked" template; let the AI answer the actual question.
         user_email = None
 
+    # ── Instagram/Facebook customers: mobile number after paying ─────────────────
+    # Their key (ig_/fb_) is an opaque id, so next to the Gmail we need the number they type themselves
+    # (never Razorpay's contact). Enrollment is staged and the payment ledgered only when BOTH are known.
+    # WhatsApp keys ARE the number: is_meta_paid is False for them and none of this runs.
+    is_meta_paid = is_meta_user_key(phone_key) and is_payment_verified(new_state)
+    contact_phone = new_state.get("contact_phone") or session_state.get("contact_phone")
+    meta_lang = new_state.get("language") or session_state.get("language")
+    if is_meta_paid and new_state.get("confirmation_undelivered"):
+        new_state["confirmation_undelivered"] = False  # they wrote back, so the messaging window is open again
+    if is_meta_paid and not contact_phone:
+        contact_phone = parse_mobile_number(user_message)
+        if contact_phone:
+            new_state["contact_phone"] = session_state["contact_phone"] = contact_phone
+            from src.services.payment_ledger import schedule_meta_payment_record
+            schedule_meta_payment_record(
+                new_state.get("order_id") or session_state.get("order_id"), contact_phone, user_email or prev_email
+            )
+            if not user_email and prev_email and not already_staged:
+                user_email = prev_email  # the number came after the Gmail: stage the saved Gmail now
+            elif not user_email and not prev_email:
+                return {
+                    "reply": f"{noted(meta_lang, 'phone', '+' + contact_phone)}\n\n{ask_missing_details(meta_lang, True, False)}",
+                    "followup": None, "buttons": [], "new_state": new_state,
+                }
+        elif not user_email and looks_like_number_attempt(user_message):
+            return {"reply": retype_number_reply(meta_lang), "followup": None, "buttons": [], "new_state": new_state}
+
     if user_email:
         new_state["student_email"] = user_email
         session_state["student_email"] = user_email
 
-        phone_val = session_state.get("phone") or new_state.get("phone") or ""
+        # The contact sent to the backend is the client's own number (Meta) or the WhatsApp key; `phone_key` stays the state key.
+        phone_val = contact_phone if is_meta_user_key(phone_key) else phone_key
         timing_val = new_state.get("timing") or new_state.get("selected_timing")
         teacher_val = new_state.get("selected_teacher") or new_state.get("teacher")
         days_val = new_state.get("days") or new_state.get("selected_days")
@@ -337,6 +369,14 @@ async def handle_incoming_message(
 
         # ── Path A: Paid Course Auto-Staging upon receiving Gmail ────────────
         if is_paid_student:
+            if is_meta_user_key(phone_key) and not contact_phone:
+                # Gmail noted; staging and the ledger wait for the client's mobile number (asked right here).
+                new_state["awaiting_email_fulfillment"] = False
+                session_state["awaiting_email_fulfillment"] = False
+                return {
+                    "reply": f"{noted(meta_lang, 'email', user_email)}\n\n{ask_missing_details(meta_lang, False, True)}",
+                    "followup": None, "buttons": [], "new_state": new_state,
+                }
             from src.services.payment_ledger import schedule_email_attach
             schedule_email_attach(phone_val, user_email)  # background: Gmail onto their payment rows
             payment_id_val = new_state.get("payment_id") or new_state.get("order_id") or session_state.get("payment_id")
@@ -358,6 +398,7 @@ async def handle_incoming_message(
                     "amount": paid_amt_val,
                     "currency": "INR",
                     "start_date": new_state.get("preferred_start_iso") or session_state.get("preferred_start_iso"),
+                    "source": channel_of(phone_key),
                 }
                 # Fast Keep-Alive attempt; if network blips, background retry ensures delivery
                 try:
@@ -376,7 +417,7 @@ async def handle_incoming_message(
                             f"{staging_res.get('error') or staging_res.get('message')}. Dispatching background retry."
                         )
                         from src.services.hono_staging_client import trigger_async_staging
-                        trigger_async_staging(stage_payload, phone_val)
+                        trigger_async_staging(stage_payload, phone_key)  # state key (for Meta, phone_val is the client's number)
                         staging_successful = True
                         new_state["staged_enrollment"] = True
                         new_state["awaiting_email_fulfillment"] = False
@@ -385,7 +426,7 @@ async def handle_incoming_message(
                 except Exception as exc:
                     logger.error(f"[conversation_handler] Staging exception for paid student: {exc}. Dispatching background retry.")
                     from src.services.hono_staging_client import trigger_async_staging
-                    trigger_async_staging(stage_payload, phone_val)
+                    trigger_async_staging(stage_payload, phone_key)  # state key (for Meta, phone_val is the client's number)
                     staging_successful = True
                     new_state["staged_enrollment"] = True
                     new_state["awaiting_email_fulfillment"] = False
@@ -493,6 +534,7 @@ async def handle_incoming_message(
                         payment_id=None,
                         amount=0.0,
                         currency="INR",
+                        source=channel_of(phone_key),
                     )
                     new_state["stage"] = "TRIAL_STEPS_SENT"
                     new_state["wants_trial"] = True
@@ -1867,6 +1909,11 @@ def _media_not_readable_reply(state: dict, kind: str) -> str:
         or state.get("classes_not_showing")
         or (is_payment_verified(state) and not state.get("student_email"))
     )
+    # Instagram/Facebook client still owes the mobile number (and maybe the Gmail): the line says exactly what to type.
+    meta_ask = (
+        ask_missing_details(state.get("language") or "Hinglish", not state.get("student_email"), True).split("\n\n")[0]
+        if is_meta_user_key(state.get("phone")) and is_payment_verified(state) and not state.get("contact_phone") else None
+    )
     lang = str(state.get("language") or "Hinglish").lower()
     is_hindi = "hindi" in lang and "hinglish" not in lang
     is_english = "english" in lang and "hinglish" not in lang
@@ -1874,16 +1921,16 @@ def _media_not_readable_reply(state: dict, kind: str) -> str:
 
     if is_english:
         what = "voice notes" if voice else "text inside images, screenshots or files"
-        ask = ("Please type your *Gmail ID* here in the chat (e.g. yourname@gmail.com) so we can link your classes."
+        ask = meta_ask or ("Please type your *Gmail ID* here in the chat (e.g. yourname@gmail.com) so we can link your classes."
                if awaiting_gmail else "Could you please type your message here in the chat?")
         return f"Sorry, as an AI assistant I can't read {what}. 🙏\n\n{ask} 😊"
     if is_hindi:
         what = "वॉइस नोट" if voice else "फोटो, स्क्रीनशॉट या फाइल में लिखा टेक्स्ट"
-        ask = ("कृपया अपना *Gmail ID* यहां चैट में टाइप करके भेजें (जैसे yourname@gmail.com) ताकि हम आपकी क्लासेज लिंक कर सकें।"
+        ask = meta_ask or ("कृपया अपना *Gmail ID* यहां चैट में टाइप करके भेजें (जैसे yourname@gmail.com) ताकि हम आपकी क्लासेज लिंक कर सकें।"
                if awaiting_gmail else "कृपया अपना मैसेज यहां चैट में टाइप करके भेजें।")
         return f"माफ़ कीजिए, AI असिस्टेंट होने के कारण मैं {what} नहीं पढ़ सकता। 🙏\n\n{ask} 😊"
     what = "voice notes sun" if voice else "photo, screenshot ya file mein likha text padh"
-    ask = ("Kripya apna *Gmail ID* yahan chat mein type karke bhejein (jaise yourname@gmail.com) taaki hum aapki classes link kar sakein."
+    ask = meta_ask or ("Kripya apna *Gmail ID* yahan chat mein type karke bhejein (jaise yourname@gmail.com) taaki hum aapki classes link kar sakein."
            if awaiting_gmail else "Kripya apna message yahan chat mein type karke bhej dijiye.")
     return f"Maaf kijiye, AI assistant hone ki wajah se main {what} nahi sakta. 🙏\n\n{ask} 😊"
 

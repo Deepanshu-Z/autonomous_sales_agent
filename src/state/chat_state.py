@@ -194,6 +194,7 @@ def get_default_state(phone: str) -> dict:
         "reset_at": int(time.time()), # Epoch timestamp when state was initialized / reset
 
         "student_email": None,              # Customer's Gmail address for in-app account linking
+        "contact_phone": None,              # Instagram/Facebook customers only: mobile number they typed after paying (digits with country code)
         "awaiting_email_fulfillment": False, # Flag waiting for user to send Gmail post-payment or post-trial
         "awaiting_trial_email": False,      # Flag waiting for user to send Gmail to schedule trial
         "staged_enrollment": False,         # Boolean flag indicating paid enrollment was staged to sensationz-hono
@@ -363,7 +364,7 @@ def get_user_state(phone: str) -> dict:
             if res.data and len(res.data) > 0:
                 row = dict(res.data[0])
                 raw_topic = row.get("last_topic") or ""
-                if isinstance(raw_topic, str) and ("COURSE:" in raw_topic or "TEACHER:" in raw_topic or "PAY:" in raw_topic or "ORDER:" in raw_topic or "EMAIL:" in raw_topic or "AMB_HR:" in raw_topic):
+                if isinstance(raw_topic, str) and ("COURSE:" in raw_topic or "TEACHER:" in raw_topic or "PAY:" in raw_topic or "ORDER:" in raw_topic or "EMAIL:" in raw_topic or "PHONE:" in raw_topic or "AMB_HR:" in raw_topic):
                     parts = raw_topic.split("||")
                     clean_topic_parts = []
                     for part in parts:
@@ -388,6 +389,10 @@ def get_user_state(phone: str) -> dict:
                             e_val = part_str.replace("EMAIL:", "").strip()
                             if e_val:
                                 row["student_email"] = e_val
+                        elif part_str.startswith("PHONE:"):
+                            ph_val = part_str.replace("PHONE:", "").strip()
+                            if ph_val:
+                                row["contact_phone"] = ph_val
                         elif part_str.startswith("AMB_HR:"):
                             amb_val = part_str.replace("AMB_HR:", "").strip()
                             if amb_val.isdigit():
@@ -536,6 +541,8 @@ def save_user_state(phone: str, state: dict):
             email_val = state.get("student_email") or ""
             if email_val:
                 meta_parts.append(f"EMAIL:{email_val}")
+            if state.get("contact_phone"):
+                meta_parts.append(f"PHONE:{state['contact_phone']}")
             if not state.get("timing") and not state.get("selected_timing") and state.get("timing_ambiguous") and state.get("ambiguous_hour"):
                 meta_parts.append(f"AMB_HR:{state['ambiguous_hour']}")
 

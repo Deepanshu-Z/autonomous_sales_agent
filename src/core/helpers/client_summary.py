@@ -13,6 +13,7 @@ from typing import Dict, Any, Optional, List
 from src.state.chat_state import get_user_state_async, is_escalated_async
 from src.state.chat_history import get_recent_history
 from src.core import kb_loader
+from src.core.helpers.contact_phone import is_meta_user_key
 
 
 def normalize_phone_candidates(raw_phone: str) -> List[str]:
@@ -76,6 +77,9 @@ async def get_client_summary_async(raw_phone: str) -> str:
     # Format fields
     clean_display_phone = re.sub(r"\D", "", matched_phone)
     display_phone = f"+{clean_display_phone}" if clean_display_phone else matched_phone
+    is_meta = is_meta_user_key(matched_phone)  # Instagram/Facebook: the key is an id; the number is what the client typed
+    if is_meta:
+        display_phone = f"+{state['contact_phone']}" if state.get("contact_phone") else f"{matched_phone} (no mobile number yet)"
 
     cid = (state.get("course") or "Not Selected").strip()
     catalog_entry = kb_loader.get_catalog_entry(cid) if cid and cid != "Not Selected" else None
@@ -96,7 +100,15 @@ async def get_client_summary_async(raw_phone: str) -> str:
 
     payment_id = state.get("payment_id") or state.get("order_id") or "None"
     student_email = state.get("student_email") or "Not Provided"
-    staged_status = "✅ Linked / Staged" if (state.get("staged_enrollment") or state.get("staged_trial")) else ("⏳ Awaiting Gmail" if state.get("awaiting_email_fulfillment") else "❌ Not Staged")
+    awaiting_phone = is_meta and payment_status == "PAID" and not state.get("contact_phone")
+    staged_status = (
+        "✅ Linked / Staged" if (state.get("staged_enrollment") or state.get("staged_trial"))
+        else "⏳ Awaiting Mobile Number" if awaiting_phone
+        else "⏳ Awaiting Gmail" if state.get("awaiting_email_fulfillment")
+        else "❌ Not Staged"
+    )
+    if state.get("confirmation_undelivered"):
+        staged_status += " | ⚠️ Payment confirmation DM was not delivered"
     app_installed = "✅ Yes" if state.get("app_installed") else "❌ Pending"
     profile_created = "✅ Yes" if state.get("profile_created") else "❌ Pending"
     coupon_sent = "✅ Yes" if state.get("coupon_sent") else "❌ No"

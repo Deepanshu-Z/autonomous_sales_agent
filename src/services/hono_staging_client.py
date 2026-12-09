@@ -17,6 +17,7 @@ from typing import Dict, Any, Optional
 import httpx
 from dotenv import load_dotenv
 
+from src.core.helpers.contact_phone import is_meta_user_key
 from src.core.helpers.email_sanitizer import sanitize_email
 
 load_dotenv()
@@ -66,7 +67,10 @@ CANONICAL_DB_COURSE_MAP = {
 
 
 def clean_phone_for_contact(phone: str) -> str:
-    """Extracts pure digits from phone string, guaranteeing country code representation."""
+    """Extracts pure digits from phone string, guaranteeing country code representation.
+    An Instagram/Facebook user key (ig_/fb_) is an opaque id, not a number: it yields "" so it is never sent as `contact`."""
+    if is_meta_user_key(phone):
+        return ""
     digits = re.sub(r"\D", "", str(phone or ""))
     if len(digits) == 11 and digits.startswith("0"):
         digits = digits[1:]
@@ -159,9 +163,12 @@ async def stage_ai_enrollment_async(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     timeout_seconds: float = 15.0,
+    source: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Submits student enrollment payload to sensationz-hono (/api/external/stage-enrollment).
+    `source` is the channel ('whatsapp' | 'instagram' | 'facebook', see contact_phone.channel_of); the backend
+    stores it on the pending enrollment and treats a missing one as WhatsApp.
 
     Returns:
         {
@@ -186,14 +193,14 @@ async def stage_ai_enrollment_async(
         }
 
     normalized_contact = clean_phone_for_contact(contact)
-    if len(normalized_contact) < 10:
+    if not 10 <= len(normalized_contact) <= 15:  # 15 = E.164 max; longer is an app-scoped id, not a number
         logger.warning(f"[hono_staging_client] Invalid contact provided: '{contact}'")
         return {
             "success": False,
             "action": "ERROR",
             "staged_id": None,
             "profile_id": None,
-            "message": "Contact number must contain at least 10 digits.",
+            "message": "Contact number must contain 10 to 15 digits.",
             "error": f"Invalid contact: '{contact}'",
         }
 
@@ -268,6 +275,8 @@ async def stage_ai_enrollment_async(
         payload["payment_id"] = payment_id
     if amount is not None:
         payload["amount"] = float(amount)
+    if source:
+        payload["source"] = source
 
     try:
         client = get_hono_client()

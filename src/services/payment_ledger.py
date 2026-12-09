@@ -23,6 +23,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
+from src.core.helpers.contact_phone import is_meta_user_key
 from src.core.helpers.email_sanitizer import sanitize_email
 
 logger = logging.getLogger(__name__)
@@ -220,6 +221,39 @@ def schedule_payment_record(payment: Dict[str, Any], qr: Optional[Dict[str, Any]
         logger.error(f"[payment_ledger] No event loop; payment {row['payment_id']} left for the reconciler")
 
 
+async def record_meta_payment_async(qr_id: Optional[str], phone: Any, student_email: Optional[str] = None) -> int:
+    """
+    Instagram/Facebook clients are PAID before they have given a number, and the ledger keys rows by phone.
+    Once they type it, this re-reads the captured payment(s) on the QR they paid from Razorpay (the same lookup the
+    reconciler uses) and records them under that number. Idempotent (upsert by payment_id). Never raises.
+    """
+    if not is_ledger_enabled():
+        return 0
+    if not qr_id:
+        logger.warning(f"[payment_ledger] No QR id for {phone}: Instagram/Facebook payment left for the reconciler")
+        return 0
+    try:
+        from src.services.razorpay_service import get_razorpay_client
+        client = get_razorpay_client()
+        qr = await asyncio.to_thread(client.qrcode.fetch, qr_id)
+        recorded = 0
+        for payment in await asyncio.to_thread(captured_payments_for_qr, client, qr):
+            row = build_payment_row(payment, qr, phone, "webhook", student_email=student_email)
+            recorded += int(await record_payment_async(row))
+        return recorded
+    except Exception as exc:
+        logger.error(f"[payment_ledger] Instagram/Facebook payment on {qr_id} not recorded yet ({exc}); the reconciler retries")
+        return 0
+
+
+def schedule_meta_payment_record(qr_id: Optional[str], phone: Any, student_email: Optional[str] = None) -> None:
+    """Fire-and-forget record_meta_payment_async."""
+    try:
+        _spawn(record_meta_payment_async(qr_id, phone, student_email))
+    except RuntimeError:
+        logger.error(f"[payment_ledger] No event loop; payment on {qr_id} left for the reconciler")
+
+
 def schedule_email_attach(phone: Any, email: Optional[str]) -> None:
     """Fire-and-forget Gmail attach/clear on the client's payment rows."""
     if not is_ledger_enabled():
@@ -329,9 +363,13 @@ async def reconcile_recent_payments_async(lookback_hours: int = RECONCILE_LOOKBA
         for payment in payments:
             if payment["id"] in existing:
                 continue
-            stats["missing"] += 1
             phone = (qr.get("notes") or {}).get("phone") or ""
             state = await get_user_state_async(phone)
+            # Instagram/Facebook: the ledger row is keyed by the number the client typed after paying.
+            ledger_phone = state.get("contact_phone") if is_meta_user_key(phone) else phone
+            if not ledger_phone and is_payment_verified(state):
+                continue  # paid, number not given yet: recorded the moment they send it
+            stats["missing"] += 1
             if not is_payment_verified(state):
                 result = await fulfill_razorpay_payment_async(
                     {"event": "payment.captured",
@@ -342,7 +380,7 @@ async def reconcile_recent_payments_async(lookback_hours: int = RECONCILE_LOOKBA
                 logger.warning(f"[payment_ledger] Reconciler fulfilled missed payment {payment['id']} for {phone}: {result.get('status')}")
             else:
                 try:
-                    row = build_payment_row(payment, qr, phone, "reconciler",
+                    row = build_payment_row(payment, qr, ledger_phone, "reconciler",
                                             student_email=state.get("student_email"))
                 except LedgerRowError as exc:
                     logger.warning(f"[payment_ledger] Reconciler skipped {payment['id']}: {exc}")

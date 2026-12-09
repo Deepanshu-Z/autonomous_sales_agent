@@ -27,6 +27,7 @@ from src.state.chat_state import (
     get_sent_qr_ids,
 )
 from src.state.payment_status import is_payment_verified
+from src.core.helpers.contact_phone import channel_of, is_meta_user_key
 from src.services.interakt import send_text_message_async
 from src.state.chat_history import save_message_async
 from src.state.csv_logger import log_message_async
@@ -388,16 +389,32 @@ def format_onboarding_confirmation(
     payment_id: str,
     language: str = "english",
     student_email: Optional[str] = None,
+    need_phone: bool = False,
 ) -> str:
     """
     Synchronous formatter for onboarding confirmation.
     Delivers a focused, high-conversion message requesting the customer's Gmail ID
     with a clear permanent-linkage warning.
+    `need_phone` is for Instagram/Facebook customers (no number on file): the Gmail (if still missing)
+    and the mobile number are asked together. WhatsApp never sets it.
     """
     lang_lower = (language or "english").lower().strip()
     is_hindi = "hindi" in lang_lower and "hinglish" not in lang_lower
     is_hinglish = "hinglish" in lang_lower or "roman" in lang_lower or "latin" in lang_lower
     display_timing = timing or "To be scheduled via Sensationz App"
+
+    if need_phone:
+        from src.core.helpers.contact_phone import ask_missing_details
+        if is_hindi:
+            head = f"आपका *{course_name} ({display_timing})* बैच सफलतापूर्वक कन्फर्म हो गया है! (Txn: {payment_id}) 🌟"
+        elif is_hinglish:
+            head = f"Aapka *{course_name} ({display_timing})* batch successfully confirm ho gaya hai! (Txn: {payment_id}) 🌟"
+        else:
+            head = f"Your *{course_name} ({display_timing})* batch has been successfully confirmed! (Txn: {payment_id}) 🌟"
+        return (
+            f"🎉 *Payment Received & Enrollment Confirmed!*\n\n{head}\n\n"
+            f"{ask_missing_details(language, need_email=not student_email, need_phone=True)}"
+        )
 
     # 1. Hindi (Devanagari)
     if is_hindi:
@@ -453,6 +470,7 @@ async def format_onboarding_confirmation_async(
     payment_id: str,
     language: str = "english",
     student_email: Optional[str] = None,
+    need_phone: bool = False,
 ) -> str:
     """
     Async formatter supporting 10,000+ native languages dynamically.
@@ -468,6 +486,7 @@ async def format_onboarding_confirmation_async(
         payment_id=payment_id,
         language=language,
         student_email=student_email,
+        need_phone=need_phone,
     )
 
     from src.core.kb_loader import format_support_executives_display
@@ -678,29 +697,39 @@ async def fulfill_razorpay_payment_async(
         )
         customer_email = clean_email(raw_email)
 
+        # Instagram/Facebook customers have no phone number: the only one used is what they type after paying
+        # (never Razorpay's contact). WhatsApp customers' key IS their number.
+        is_meta = is_meta_user_key(phone)
+        contact_phone = state.get("contact_phone") if is_meta else phone
+        need_phone = is_meta and not contact_phone
+
         if customer_email:
             state["student_email"] = customer_email
-            stage_payload = {
-                "email": customer_email,
-                "contact": phone,
-                "course": course_name or course_id,
-                "timing": timing if timing != "Flexible / To be confirmed" else None,
-                "teacher": teacher if teacher != "Assigned Instructor" else None,
-                "days": days,
-                "days_code": days_code,
-                "enrollment_type": "COURSE",
-                "package_duration": duration,
-                "payment_id": payment_id,
-                "amount": amount_inr,
-                "currency": "INR",
-                "start_date": state.get("preferred_start_iso"),
-            }
-            # Non-blocking async background dispatch with 3x retry
-            trigger_async_staging(stage_payload, phone)
+            if contact_phone:
+                stage_payload = {
+                    "email": customer_email,
+                    "contact": contact_phone,
+                    "course": course_name or course_id,
+                    "timing": timing if timing != "Flexible / To be confirmed" else None,
+                    "teacher": teacher if teacher != "Assigned Instructor" else None,
+                    "days": days,
+                    "days_code": days_code,
+                    "enrollment_type": "COURSE",
+                    "package_duration": duration,
+                    "payment_id": payment_id,
+                    "amount": amount_inr,
+                    "currency": "INR",
+                    "start_date": state.get("preferred_start_iso"),
+                    "source": channel_of(phone),
+                }
+                # Non-blocking async background dispatch with 3x retry
+                trigger_async_staging(stage_payload, phone)
+                logger.info(
+                    f"[razorpay_service] ✅ Dispatched non-blocking auto-staging for {phone} ({customer_email})"
+                )
+            else:
+                logger.info(f"[razorpay_service] Gmail known for {phone} but no mobile number yet: staging waits for the client's number.")
             state["awaiting_email_fulfillment"] = False
-            logger.info(
-                f"[razorpay_service] ✅ Dispatched non-blocking auto-staging for {phone} ({customer_email})"
-            )
         else:
             state["staged_enrollment"] = False
             state["awaiting_email_fulfillment"] = True
@@ -715,11 +744,13 @@ async def fulfill_razorpay_payment_async(
         await save_user_state_async(phone, state)
 
         # Permanent payments ledger: fire-and-forget, never delays the confirmation or the webhook.
-        if ledger_source:
+        # Instagram/Facebook payments are recorded once the client gives a number (record_meta_payment_async):
+        # the ledger keys rows by phone and refuses an app-scoped user id.
+        if ledger_source and contact_phone:
             from src.services.payment_ledger import schedule_payment_record
             schedule_payment_record(
                 # payment.captured events carry no qr_code entity: pass the qr_id resolved above
-                payment_entity, qr_entity or {"id": qr_id}, phone, ledger_source,
+                payment_entity, qr_entity or {"id": qr_id}, contact_phone, ledger_source,
                 course_id=course_id, package=duration,
                 timing=state.get("selected_timing") or state.get("timing"),
                 teacher=state.get("selected_teacher") or state.get("teacher"),
@@ -736,15 +767,25 @@ async def fulfill_razorpay_payment_async(
             amount_inr=amount_inr,
             payment_id=payment_id,
             language=lang,
-            student_email=customer_email if state.get("staged_enrollment") else None,
+            student_email=customer_email if (need_phone or state.get("staged_enrollment")) else None,
+            need_phone=need_phone,
         )
 
         # Deliver confirmation message via WhatsApp
         if send_notification:
             try:
-                await send_text_message_async(phone, confirmation_msg)
-                await save_message_async(phone, "assistant", confirmation_msg)
-                await log_message_async(phone, "assistant", confirmation_msg)
+                sent = await send_text_message_async(phone, confirmation_msg)
+                if is_meta and isinstance(sent, dict) and "error" in sent:
+                    # Meta answers a rejected DM (e.g. the 24 h messaging window closed) with an error value, not an exception.
+                    logger.critical(
+                        f"[razorpay_service] ❌ Payment {payment_id} confirmation NOT delivered to {phone}: {sent['error']}. "
+                        f"The client is paid; follow up manually or wait for their next message."
+                    )
+                    state["confirmation_undelivered"] = True
+                    await save_user_state_async(phone, state)
+                else:
+                    await save_message_async(phone, "assistant", confirmation_msg)
+                    await log_message_async(phone, "assistant", confirmation_msg)
             except Exception as exc:
                 logger.error(f"[razorpay_service] Failed to send WhatsApp confirmation message to {phone}: {exc}")
 

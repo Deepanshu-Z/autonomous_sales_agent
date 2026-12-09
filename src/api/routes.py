@@ -163,6 +163,7 @@ async def sync_customer_email_endpoint(payload: SyncEmailPayload):
     and automatically stages the enrollment to sensationz-hono if payment is complete.
     """
     from src.services.hono_staging_client import clean_email, stage_ai_enrollment_async
+    from src.core.helpers.contact_phone import channel_of, is_meta_user_key
     from src.state.chat_state import phone_concurrency_lock, get_user_state_async, save_user_state_async
 
     normalized_email = clean_email(payload.email)
@@ -178,17 +179,20 @@ async def sync_customer_email_endpoint(payload: SyncEmailPayload):
         state["student_email"] = normalized_email
         state["awaiting_email_fulfillment"] = False
         await save_user_state_async(phone, state)
-        if is_payment_verified(state):
+        # Instagram/Facebook clients have no phone: their own typed number (set after paying) is the contact; until
+        # then nothing is staged. WhatsApp: the key is the number.
+        contact = state.get("contact_phone") if is_meta_user_key(phone) else phone
+        if is_payment_verified(state) and contact:
             from src.services.payment_ledger import schedule_email_attach
-            schedule_email_attach(phone, normalized_email)  # background: Gmail onto their payment rows
+            schedule_email_attach(contact, normalized_email)  # background: Gmail onto their payment rows
 
         staged_res = None
         # If student already paid or is enrolled, auto-stage to Hono backend
-        if is_payment_verified(state):
+        if is_payment_verified(state) and contact:
             try:
                 staged_res = await stage_ai_enrollment_async(
                     email=normalized_email,
-                    contact=phone,
+                    contact=contact,
                     course=state.get("course") or "yoga",
                     timing=state.get("selected_timing") or state.get("timing"),
                     teacher=state.get("selected_teacher") or state.get("teacher"),
@@ -198,6 +202,7 @@ async def sync_customer_email_endpoint(payload: SyncEmailPayload):
                     payment_id=state.get("payment_id") or state.get("order_id"),
                     amount=state.get("paid_amount") or 0.0,
                     start_date=state.get("preferred_start_iso"),
+                    source=channel_of(phone),
                 )
                 if staged_res and staged_res.get("success"):
                     state["staged_enrollment"] = True

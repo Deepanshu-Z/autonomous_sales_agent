@@ -1,5 +1,7 @@
 """Self-check: an Instagram/Facebook comment gets ONE public reply and nothing else (no private DM),
-and every IG/FB DM is answered, even one from an unregistered ad. Offline: no LLM, Meta or Supabase calls.
+every IG/FB DM is answered (even one from an unregistered ad), META_LOG_ONLY sends nothing, and media
+sends wait long enough for Meta (videos are uploaded once, then sent by id).
+Offline: no LLM, Meta, Redis or Supabase calls.
 Run: python scripts/check_meta_flow.py
 """
 import asyncio
@@ -14,12 +16,15 @@ from src.core import meta_loader
 from src.services import meta_client
 from src.workers import tasks
 
-sent = []
+sent, timeouts = [], []
+_real_meta_post = meta_client._meta_post
+_responder = lambda endpoint, payload: {"id": "ok"}
 
 
-async def _record(endpoint, payload, channel=None):
+async def _record(endpoint, payload, channel=None, timeout=None):
     sent.append((endpoint, payload))
-    return {"id": "ok"}
+    timeouts.append(timeout)
+    return _responder(endpoint, payload)
 
 
 async def _actions(*a, **k):
@@ -91,4 +96,85 @@ os.environ["META_LOG_ONLY"] = "False"
 bg = _receive()
 assert len(bg.tasks) == 1 and enqueued == [("ig_u9", "hi")] and escalated == ["ig_u9"], (bg.tasks, enqueued, escalated)
 
-print("OK: comments get a public reply only; all IG/FB DMs are answered; WhatsApp filter unchanged; META_LOG_ONLY sends nothing")
+# ── media: Meta needs 9-26 s to fetch a video, so the real HTTP call must not use the 12 s default ──
+import httpx
+from src.services import redis_client
+
+
+class _Resp:
+    status_code = 200
+    def json(self): return {"id": "ok"}
+
+
+class _Client:
+    def __init__(self): self.timeouts = []
+    async def post(self, url, json=None, headers=None, timeout=None):
+        self.timeouts.append(timeout)
+        return _Resp()
+
+
+fake_http, os.environ["META_PAGE_ACCESS_TOKEN"] = _Client(), "IGfake-token"
+meta_client._get_client = lambda: fake_http
+asyncio.run(_real_meta_post("me/messages", {}))
+asyncio.run(_real_meta_post("me/messages", {}, timeout=meta_client.MEDIA_TIMEOUT))
+assert fake_http.timeouts == [httpx.USE_CLIENT_DEFAULT, meta_client.MEDIA_TIMEOUT], fake_http.timeouts
+assert meta_client.MEDIA_TIMEOUT.read >= 45, "must outlast Meta's 9-26 s video fetch"
+
+
+class _Redis:
+    def __init__(self): self.d = {}
+    async def get(self, k): return self.d.get(k)
+    async def set(self, k, v): self.d[k] = v
+    async def delete(self, k): self.d.pop(k, None)
+
+
+fake_redis = _Redis()
+redis_client.get_async_redis_connection = lambda: fake_redis
+VIDEO = "https://res.cloudinary.com/x/video/upload/w_720,q_auto:eco,vc_h264/v1/Demo.mp4"
+by_id = {"recipient": {"id": "u1"}, "message": {"attachment": {"type": "video", "payload": {"attachment_id": "att1"}}}}
+by_url = {"recipient": {"id": "u1"}, "message": {"attachment": {"type": "video", "payload": {"url": VIDEO, "is_reusable": True}}}}
+
+
+def send(media_type, url, channel="instagram", responder=None):
+    global _responder
+    _responder = responder or (lambda e, p: {"attachment_id": "att1"} if e == "me/message_attachments" else {"id": "ok"})
+    sent.clear(), timeouts.clear()
+    res = asyncio.run(meta_client.send_media_message_async("u1", media_type, url, channel=channel))
+    return res, [e for e, _ in sent]
+
+
+# first send uploads once, then sends by id; both calls get the long timeout
+_, calls = send("video", VIDEO)
+assert calls == ["me/message_attachments", "me/messages"] and sent[1][1] == by_id, sent
+assert sent[0][1]["platform"] == "instagram" and sent[0][1]["message"]["attachment"]["payload"] == {"url": VIDEO, "is_reusable": True}
+assert timeouts == [meta_client.MEDIA_TIMEOUT] * 2, timeouts
+# the same video again: no upload, just the by-id send
+_, calls = send("video", VIDEO)
+assert calls == ["me/messages"] and sent[0][1] == by_id, sent
+# Facebook has its own ids (and no "platform" field)
+_, calls = send("video", VIDEO, channel="facebook")
+assert calls == ["me/message_attachments", "me/messages"] and "platform" not in sent[0][1], sent
+# images (per-customer payment QR) are sent directly by URL: no upload, no cache entry
+IMG = "https://example.com/qr/abc.png"
+_, calls = send("image", IMG)
+assert calls == ["me/messages"] and sent[0][1]["message"]["attachment"]["payload"] == {"url": IMG, "is_reusable": True}, sent
+assert len(fake_redis.d) == 2, fake_redis.d  # only the Instagram + Facebook video ids, nothing for the image
+# the upload failing must not lose the video: it falls back to the plain URL send
+fake_redis.d.clear()
+_, calls = send("video", VIDEO, responder=lambda e, p: {"error": "upload failed"} if e == "me/message_attachments" else {"id": "ok"})
+assert calls == ["me/message_attachments", "me/messages"] and sent[1][1] == by_url, sent
+# a stale cached id: the by-id send errors, the URL send works, and the bad id is dropped for re-upload
+fake_redis.d.clear()
+send("video", VIDEO)
+assert len(fake_redis.d) == 1
+res, calls = send("video", VIDEO, responder=lambda e, p: {"error": "bad id"} if "attachment_id" in str(p) else {"id": "ok"})
+assert calls == ["me/messages", "me/messages"] and sent[1][1] == by_url and res == {"id": "ok"} and not fake_redis.d, (sent, fake_redis.d)
+# plain text keeps the fast default timeout
+send("video", VIDEO)  # warm the cache so nothing else is pending
+_responder = lambda e, p: {"id": "ok"}
+sent.clear(), timeouts.clear()
+asyncio.run(meta_client.send_direct_message_async("u1", "hi", channel="instagram"))
+assert timeouts == [None], timeouts  # no override passed: text keeps the client's fast 12 s default
+
+print("OK: comments get a public reply only; all IG/FB DMs are answered; WhatsApp filter unchanged; META_LOG_ONLY sends nothing; "
+      "media sends use the long timeout, videos upload once then go by id")

@@ -727,9 +727,9 @@ async def admin_ai_killed(request: Request):
 async def admin_ai_control(request: Request):
     """Body: {"phone", "action": "kill" | "resume" | "assign", "agent_email"?, "by"?}"""
     from fastapi.responses import JSONResponse
-    from src.state.chat_state import kill_ai, resume_ai, canonical_phone
+    from src.state.chat_state import kill_ai, resume_ai, canonical_phone, is_lead_key
     from src.services.interakt import (
-        assign_chat_to_agent_detailed_async, ASSIGNED, AGENT_NOT_FOUND, CUSTOMER_NOT_FOUND,
+        assign_chat_to_agent_detailed_async, ASSIGNED, AGENT_NOT_FOUND, CUSTOMER_NOT_FOUND, NOT_INTERAKT_CHANNEL,
     )
     if not _admin_authorized(request):
         return JSONResponse({"message": "Unauthorized"}, status_code=401)
@@ -737,8 +737,8 @@ async def admin_ai_control(request: Request):
     phone = canonical_phone(body.get("phone"))
     action = body.get("action")
     by = str(body.get("by") or "CRM")
-    if len(phone) != 12 or not phone.isdigit():
-        return JSONResponse({"message": "A 10-digit Indian mobile number is required."}, status_code=400)
+    if not is_lead_key(phone):
+        return JSONResponse({"message": "A 10-digit Indian mobile number or an Instagram / Facebook lead is required."}, status_code=400)
 
     if action == "kill":
         return {"phone": phone, "killed": await asyncio.to_thread(kill_ai, phone, by)}
@@ -750,7 +750,9 @@ async def admin_ai_control(request: Request):
         if not agent:
             return JSONResponse({"message": "agent_email is required."}, status_code=400)
         result = await assign_chat_to_agent_detailed_async(phone, agent)
-        if result != ASSIGNED:
+        # Interakt only holds WhatsApp chats. For Instagram / Facebook there is nothing for it to confirm:
+        # the agent is recorded below and the AI goes off, as for any other assignment.
+        if result not in (ASSIGNED, NOT_INTERAKT_CHANNEL):
             reason = {
                 AGENT_NOT_FOUND: f"{agent} is not an agent in Interakt.",
                 CUSTOMER_NOT_FOUND: "This number has never messaged on Interakt, so it can't be assigned yet.",

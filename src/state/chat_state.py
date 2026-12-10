@@ -11,6 +11,7 @@ from supabase import create_client
 import asyncio
 from contextlib import asynccontextmanager
 from rapidfuzz import fuzz
+from src.core.helpers.contact_phone import is_meta_user_key
 # Load environment variables (.env file)
 load_dotenv()
 
@@ -128,8 +129,15 @@ AI_KILL_KEY = "ai_killed"
 
 
 def canonical_phone(phone: str) -> str:
+    if is_meta_user_key(phone):  # an Instagram / Facebook id, not a number: never reshape it
+        return str(phone)
     digits = re.sub(r"\D", "", str(phone or ""))
     return f"91{digits[-10:]}" if len(digits) >= 10 else str(phone or "")
+
+
+def is_lead_key(key: str) -> bool:
+    """True for a key a lead is stored under: 91XXXXXXXXXX, or an ig_/fb_ id."""
+    return bool(re.fullmatch(r"91\d{10}|(?:ig|fb)_\w{1,64}", str(key or "")))
 
 
 def is_ai_killed(phone: str) -> bool:
@@ -242,6 +250,8 @@ def arm_followup_timer(state: dict, topic:str , delay_seconds:int = 300):
 
 def get_phone_variants(phone: str) -> list:
     """Returns canonical and common key representations for an Indian phone number."""
+    if is_meta_user_key(phone):  # an ig_/fb_ id has one form: its digits are not a phone number
+        return [phone]
     digits = re.sub(r"\D", "", phone)
     last10 = digits[-10:] if len(digits) >= 10 else digits
     if not last10:
@@ -466,7 +476,7 @@ def save_user_state(phone: str, state: dict):
                 "low_confidence_count", "already_assigned",
                 "follow_up_count", "next_followup_due_at", "last_topic",
                 "is_qr_sent", "requests_qr", "course", "teacher", "qr_id", "payable_amount",
-                "updated_at", "qr_sent_at", "qr_generated_at"
+                "updated_at", "qr_sent_at", "qr_generated_at", "lead_name"
             }
             db_state = {k: v for k, v in state.items() if k in SUPABASE_STATE_COLUMNS}
 
@@ -517,6 +527,8 @@ def save_user_state(phone: str, state: dict):
                 db_state.pop("qr_sent_at", None)
             if not state.get("qr_generated_at"):  # never wipe a saved QR generation time
                 db_state.pop("qr_generated_at", None)
+            if not state.get("lead_name"):  # never wipe a saved Instagram / Facebook name
+                db_state.pop("lead_name", None)
 
             amt_val = state.get("last_qr_amount") or state.get("paid_amount") or state.get("amount") or state.get("fee")
             if amt_val is not None:
@@ -556,15 +568,17 @@ def save_user_state(phone: str, state: dict):
                 if isinstance(val, (int, float)):
                     from datetime import datetime, timezone
                     db_state["next_followup_due_at"] = datetime.fromtimestamp(val, tz=timezone.utc).isoformat()
-            try:
-                supabase.table("user_session_state").upsert(db_state, on_conflict="phone").execute()
-            except Exception as e:
-                if "qr_generated_at" not in str(e):
-                    raise
-                # Column not added in Supabase yet: save everything else rather than lose the lead's state.
-                print("[chat_state] Add column user_session_state.qr_generated_at (timestamptz); saving without it")
-                db_state.pop("qr_generated_at", None)
-                supabase.table("user_session_state").upsert(db_state, on_conflict="phone").execute()
+            for _ in range(3):
+                try:
+                    supabase.table("user_session_state").upsert(db_state, on_conflict="phone").execute()
+                    break
+                except Exception as e:
+                    # A newer column not added in Supabase yet: save everything else rather than lose the lead's state.
+                    column = next((c for c in ("qr_generated_at", "lead_name") if c in db_state and c in str(e)), None)
+                    if not column:
+                        raise
+                    print(f"[chat_state] Column user_session_state.{column} is missing in Supabase; saving without it")
+                    db_state.pop(column)
         except Exception as e:
             print(f"[chat_state] Supabase save_user_state failed: {e}")
 

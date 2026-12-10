@@ -52,6 +52,29 @@ def _cloud_ok(res) -> bool:
     return isinstance(res, dict) and "error" not in res and bool(res.get("messages"))
 
 
+def send_outcome(res) -> tuple:
+    """Reads what send_text_message_async returned on any channel: ("sent" | "not_sent" | "unknown", reason).
+    "unknown" = no answer came back, so the message may have gone out."""
+    if isinstance(res, dict):  # Instagram / Facebook, or the WhatsApp Cloud API test number
+        if res.get("message_id") or _cloud_ok(res):
+            return "sent", None
+        error = res.get("error")
+        if isinstance(error, str):  # both clients put the exception text here when a request got no answer
+            return "unknown", error
+        return "not_sent", (error or {}).get("message") or str(res)
+    if res is None:  # Interakt timeout / connection error
+        return "unknown", None
+    if 200 <= res.status_code < 300:
+        try:
+            body = res.json()
+        except Exception:
+            body = {}
+        if isinstance(body, dict) and body.get("result") is False:
+            return "not_sent", body.get("message") or "no reason given"
+        return "sent", None
+    return "not_sent", f"{res.status_code}: {res.text[:200]}"
+
+
 def _split_phone(phone_with_country_code: str):
     clean_phone = str(phone_with_country_code).replace("+", "").strip()
     if len(clean_phone) == 10:
@@ -343,6 +366,8 @@ async def send_image_message_async(phone: str, image_url: str, caption: str = ""
         try:
             res = await send_media_message_async(recipient_id, "image", image_url, channel=channel)
             if isinstance(res, dict) and "error" not in res:
+                if caption:  # a Meta DM image carries no caption, so it follows as its own message
+                    await send_text_message_async(clean_phone, caption)
                 return True
         except Exception as e:
             print(f"[interakt] send_image_message_async Meta error for {clean_phone}: {e}")

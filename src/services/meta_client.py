@@ -55,7 +55,7 @@ async def _meta_post(endpoint: str, payload: dict, channel: Optional[str] = None
     token, base_url = _token_and_base(channel)
     if not token:
         print("[meta_client] ⚠️ Neither META_PAGE_ACCESS_TOKEN nor FACEBOOK_PAGE_ACCESS_TOKEN is configured.")
-        return {"error": "Missing Meta access token"}
+        return {"error": {"message": "Missing Meta access token"}}  # a dict = refused; a str = no answer
 
     url = f"{base_url}/{get_meta_settings()['graph_api_version']}/{endpoint.lstrip('/')}"
 
@@ -96,6 +96,41 @@ async def get_post_caption_async(post_id: str, channel: Optional[str] = None) ->
     except Exception as e:
         print(f"[meta_client] Could not read post {post_id}: {e}")
         return None
+
+
+async def get_lead_name_async(user_key: str) -> Optional[str]:
+    """Display name of the person behind an ig_/fb_ lead who has messaged us, or None.
+    Facebook refuses the profile lookup, but the conversation list names them. Instagram: their profile, and since
+    it refuses many leads too ("user consent is required"), else their @username from that same list."""
+    prefix, _, recipient_id = user_key.partition("_")
+    channel = "facebook" if prefix == "fb" else "instagram"
+    token, base_url = _token_and_base(channel)
+    if not token:
+        return None
+    root = f"{base_url}/{get_meta_settings()['graph_api_version']}"
+    platform = "messenger" if channel == "facebook" else "instagram"
+    lookups = [(f"{root}/me/conversations", {"platform": platform, "user_id": recipient_id, "fields": "participants"})]
+    if channel == "instagram":  # the profile first: it also has their real name
+        lookups.insert(0, (f"{root}/{recipient_id}", {"fields": "name,username"}))
+
+    problem = "no name returned"
+    for url, params in lookups:
+        try:
+            resp = await _get_client().get(url, params=params, headers={"Authorization": f"Bearer {token}"}, timeout=5.0)
+            data = resp.json()
+            if resp.status_code >= 400:
+                problem = f"({resp.status_code}) {data}"
+                continue
+            if "platform" in params:  # the list also holds our own account: take the lead's entry
+                people = [p for c in data.get("data", []) for p in c.get("participants", {}).get("data", [])]
+                data = next((p for p in people if p.get("id") == recipient_id), {})
+            name, handle = data.get("name"), data.get("username")
+            if name or handle:
+                return f"{name} (@{handle})" if name and handle else name or f"@{handle}"
+        except Exception as e:
+            problem = repr(e)
+    print(f"[meta_client] Could not read the name of {user_key}: {problem}")
+    return None
 
 
 async def reply_to_comment_async(comment_id: str, message: str, channel: Optional[str] = None) -> dict:

@@ -32,7 +32,7 @@ from src.services.interakt import send_text_message_async, send_video_message_as
 from src.services.agent_handoff import assign_lead_to_available_agent_async
 from src.state.chat_state import mark_escalated_async, is_at_qr_stage, get_user_state, save_user_state, is_ai_killed
 from src.state.payment_status import is_payment_verified
-from src.state.chat_history import save_message_async, get_recent_history
+from src.state.chat_history import save_message_async
 from src.state.csv_logger import log_message_async
 from src.services.redis_client import get_redis_connection
 from src.services.followup_service import (
@@ -94,16 +94,10 @@ async def process_single_lead(row: dict, now_ts: float):
             )
             return
 
-        # 2. Detect course details
+        # 2. Course: only the one saved from the customer (AI classifier, or the ad they clicked). Never guessed from
+        # chat history, where the bot's own course list named a course the customer had never mentioned.
         course_id = (state.get("course") or "").strip()
         course_name = None
-        if not course_id:
-            hist = await asyncio.to_thread(get_recent_history, phone, 6)
-            if hist:
-                hist_text = " ".join((t.get("content") or "") for t in hist)
-                detected = kb_loader.detect_course_from_text(hist_text, default_course=None)
-                if detected:
-                    course_id = detected
         if course_id:
             cdata = kb_loader.get_course_data(course_id)
             course_name = cdata.get("course") or course_id.replace("_", " ")
@@ -160,6 +154,11 @@ async def process_single_lead(row: dict, now_ts: float):
 
             if is_failed:
                 print(f"[whatsapp_followup] ⚠️ Send failed for {phone}: {res.get('error')}")
+                if phone.startswith(("ig_", "fb_")):
+                    # Meta refused (reply window closed, comment-only lead): disarm, or it is retried every sweep.
+                    # ponytail: a passing network error ends this lead's follow-ups too; retry those if logs show them.
+                    state["next_followup_due_at"] = None
+                    await asyncio.to_thread(save_user_state, phone, state)
             else:
                 await save_message_async(phone, "assistant", reply)
                 await log_message_async(phone, "ai", reply)
@@ -253,32 +252,41 @@ async def process_single_lead(row: dict, now_ts: float):
             pass
 
 
-async def sweep_once():
+async def sweep_once(prefix: str = ""):
+    """One pass over the due leads: WhatsApp by default; the Instagram / Facebook workers pass "ig_" / "fb_"."""
     now_ts = time.time()
     now_iso = datetime.now(timezone.utc).isoformat()
     mode_str = "LEGACY (5m->30m Agent)" if is_legacy_mode() else "24-HOUR AI VALUE"
-    print(f"[whatsapp_followup] Sweep started at {time.strftime('%H:%M:%S')} [Mode: {mode_str}]")
+    channel = {"ig_": "Instagram", "fb_": "Facebook"}.get(prefix, "WhatsApp")
+    print(f"[whatsapp_followup] Sweep started at {time.strftime('%H:%M:%S')} [{channel}, Mode: {mode_str}]")
 
     max_steps = get_total_steps()
-    try:
-        result = await asyncio.to_thread(
-            lambda: supabase.table("user_session_state")
-            .select("phone, follow_up_count, next_followup_due_at, last_topic, is_escalated")
-            .not_.like("phone", "ig_%")
-            .not_.like("phone", "fb_%")
-            .lte("next_followup_due_at", now_iso)
+
+    def due_leads():
+        query = supabase.table("user_session_state").select(
+            "phone, follow_up_count, next_followup_due_at, last_topic, is_escalated"
+        )
+        if prefix:
+            query = query.like("phone", f"{prefix}%")
+        else:
+            query = query.not_.like("phone", "ig_%").not_.like("phone", "fb_%")
+        return (
+            query.lte("next_followup_due_at", now_iso)
             .lt("follow_up_count", max_steps + 1)
             .eq("is_escalated", False)
             .order("next_followup_due_at", desc=False)
             .limit(BATCH_SIZE)
             .execute()
         )
+
+    try:
+        result = await asyncio.to_thread(due_leads)
     except Exception as e:
         print(f"[whatsapp_followup] Query failed: {e}")
         return
 
     data = result.data or []
-    print(f"[whatsapp_followup] Fetched {len(data)} WhatsApp user(s) due for follow-up (batch limit: {BATCH_SIZE})")
+    print(f"[whatsapp_followup] Fetched {len(data)} {channel} user(s) due for follow-up (batch limit: {BATCH_SIZE})")
     if not data:
         return
 

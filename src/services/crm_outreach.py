@@ -1,8 +1,8 @@
 """
 crm_outreach.py — the CRM "Message lead" page (admin only).
 
-Drafts a WhatsApp message or a payment QR for one lead. Nothing reaches the customer until an admin
-approves the draft:
+Drafts a message or a payment QR for one lead (WhatsApp, Instagram or Facebook). Nothing reaches the customer
+until an admin approves the draft:
 
     draft_message / draft_qr  ->  pending draft in Redis (24 h)  ->  decide(approve | reject)  ->  send
 
@@ -11,15 +11,18 @@ dispatch_payment_qr_async the AI uses, so the Razorpay webhook still matches the
 Prices always come from pricing_engine (never from the AI).
 """
 
+import asyncio
 import json
 import logging
 import os
 import re
 import time
 import uuid
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.core import kb_loader
+from src.core.helpers.contact_phone import channel_of, is_meta_user_key
 from src.core.helpers.schedule_engine import get_available_days_for_batch, get_available_timings, get_day_code
 from src.core.helpers.slot_engine import evaluate_enrollment_slots
 from src.core.pricing_engine import (
@@ -36,9 +39,11 @@ from src.state.chat_state import (
     canonical_phone,
     get_user_state_async,
     is_ai_killed,
+    is_lead_key,
     phone_concurrency_lock,
     save_user_state_async,
 )
+from src.state.chat_history import get_last_user_message_at
 from src.state.payment_status import is_payment_verified
 
 logger = logging.getLogger(__name__)
@@ -50,6 +55,8 @@ LOG_SIZE = 20
 QR_ERROR = "Error creating QR (please fill correct details): "
 SLOT_KEYS = ("course", "package", "timing", "teacher", "days")
 TRIAL_STAGES = ("TRIAL_REQUESTED", "TRIAL_STEPS_SENT")
+CHANNEL_NAMES = {"whatsapp": "WhatsApp", "instagram": "Instagram", "facebook": "Facebook"}
+META_WINDOW_SEC = 7 * 24 * 60 * 60
 
 
 class OutreachError(Exception):
@@ -62,8 +69,8 @@ class OutreachError(Exception):
 
 def _phone(phone: Any) -> str:
     p = canonical_phone(str(phone or ""))
-    if len(p) != 12 or not p.isdigit():
-        raise OutreachError("A 10-digit Indian mobile number is required.")
+    if not is_lead_key(p):
+        raise OutreachError("A 10-digit Indian mobile number or an Instagram / Facebook lead is required.")
     return p
 
 
@@ -118,6 +125,8 @@ async def lead_context(phone: str) -> Dict[str, Any]:
     slots = evaluate_enrollment_slots(state, course_id=entry["id"]) if entry else None
     return {
         "phone": phone,
+        "channel": channel_of(phone),
+        "lastInboundAt": await asyncio.to_thread(get_last_user_message_at, phone),
         "language": state.get("language"),
         "stage": state.get("stage"),
         "isPaid": is_payment_verified(state),
@@ -347,6 +356,7 @@ async def draft_message(phone: str, by: str, instruction: str = "") -> Dict[str,
     from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
     from src.core import language_loader
     from src.core import prompt as prompt_module
+    from src.core.meta_loader import format_for_meta
     from src.core.conversation_handler import (
         _enforce_json_coupons,
         _format_for_whatsapp,
@@ -375,9 +385,11 @@ async def draft_message(phone: str, by: str, instruction: str = "") -> Dict[str,
         task = "There is no chat yet: write a short, friendly opening message that moves them to the next enrollment step. "
     reply_lang = language_loader.reply_language(lang)
     messages.append(HumanMessage(content=(
-        "[NOTE FROM OUR SALES TEAM, not from the customer] Write the next WhatsApp message we will send this "
-        "customer on your behalf, using the course data and the conversation above. "
+        f"[NOTE FROM OUR SALES TEAM, not from the customer] Write the next {CHANNEL_NAMES[channel_of(phone)]} message "
+        "we will send this customer on your behalf, using the course data and the conversation above. "
         + task
+        + ("It is a direct message with a small size limit: at most 800 characters, or 300 in Hindi script. "
+           if is_meta_user_key(phone) else "")
         + (f"Reply language: {reply_lang}. " if reply_lang else "")
         + "Reply in the same JSON format as always. Do not use any [ACTION] tags."
     )))
@@ -394,6 +406,8 @@ async def draft_message(phone: str, by: str, instruction: str = "") -> Dict[str,
     text = _enforce_json_coupons(text, state, cid)
     text = _sanitize_timing_period_hallucinations(text, cid)
     text = _format_for_whatsapp(re.sub(r"\[[A-Z_]{3,}\]", "", text or ""))
+    if is_meta_user_key(phone):  # show the draft as it will arrive: no *bold* marks (length is checked on approve)
+        text = format_for_meta(text, max_length=4000)
     if not text:
         raise OutreachError("The AI returned an empty message. Try again.", 502)
     return _new_draft(phone, "message", by, text=text, instruction=instruction or None)
@@ -451,23 +465,39 @@ def _finish(draft: Dict[str, Any]) -> Dict[str, Any]:
 
 
 async def _send_text(phone: str, text: str) -> Tuple[str, Optional[str]]:
-    """("sent" | "not_sent" | "unknown", error). "unknown" = no answer from WhatsApp, it may have gone out."""
-    from src.services.interakt import _cloud_ok, send_text_message_async
+    """("sent" | "not_sent" | "unknown", error). "unknown" = no answer from the chat app, it may have gone out."""
+    from src.services.interakt import send_outcome, send_text_message_async
 
-    res = await send_text_message_async(phone, text)
-    if isinstance(res, dict):  # WhatsApp Cloud API test number
-        return ("sent", None) if _cloud_ok(res) else ("not_sent", f"WhatsApp rejected the message: {res.get('error') or res}")
-    if res is None:
-        return "unknown", "WhatsApp (Interakt) did not answer. Check the chat before sending again: it may have gone out."
-    if 200 <= res.status_code < 300:
-        try:
-            body = res.json()
-        except Exception:
-            body = {}
-        if isinstance(body, dict) and body.get("result") is False:
-            return "not_sent", f"Interakt rejected the message: {body.get('message') or 'no reason given'}"
-        return "sent", None
-    return "not_sent", f"Interakt rejected the message ({res.status_code}): {res.text[:200]}"
+    outcome, reason = send_outcome(await send_text_message_async(phone, text))
+    app = CHANNEL_NAMES[channel_of(phone)]
+    if outcome == "not_sent":
+        return outcome, f"{app} rejected the message: {reason}"
+    if outcome == "unknown":
+        return outcome, f"{app} did not answer. Check the chat before sending again: it may have gone out."
+    return outcome, None
+
+
+def _length_error(phone: str, text: str) -> Optional[str]:
+    channel = channel_of(phone)
+    if channel == "instagram" and len(text.encode("utf-8")) > 1000:  # Meta counts bytes: a Hindi letter is 3
+        return "The message is too long for Instagram (1,000 bytes max: about 1,000 English or 330 Hindi characters)."
+    if channel == "facebook" and len(text) > 1000:
+        return "The message is too long for Facebook (1,000 characters max)."
+    if len(text) > 4000:
+        return "The message is too long for WhatsApp (4,000 characters max)."
+    return None
+
+
+async def _require_reply_window(phone: str) -> None:
+    """Instagram / Facebook take no free text 7 days after the lead's last message. Between 24 hours and 7 days it
+    depends on whether a click-to-DM ad started the chat: Meta decides, and its refusal is shown to the admin.
+    An unknown time is left to Meta too."""
+    if not is_meta_user_key(phone):
+        return
+    last = await asyncio.to_thread(get_last_user_message_at, phone)
+    if last and time.time() - datetime.fromisoformat(last).timestamp() > META_WINDOW_SEC:
+        app = CHANNEL_NAMES[channel_of(phone)]
+        raise OutreachError(f"{app} won't deliver this: the lead's last message is more than 7 days old.", 422)
 
 
 async def decide(draft_id: str, decision: str, by: str, final_text: Optional[str] = None) -> Dict[str, Any]:
@@ -484,8 +514,11 @@ async def decide(draft_id: str, decision: str, by: str, final_text: Optional[str
         text = (final_text if final_text is not None else draft.get("text") or "").strip()
         if not text:
             raise OutreachError("The message is empty.")
-        if len(text) > 4000:
-            raise OutreachError("The message is too long for WhatsApp (4,000 characters max).")
+        too_long = _length_error(draft["phone"], text)
+        if too_long:
+            raise OutreachError(too_long)
+    if decision == "approve":
+        await _require_reply_window(draft["phone"])  # before the lock, so the draft stays pending
 
     lock = f"crm_outreach:lock:{draft['id']}"
     if not _redis.set(lock, by, nx=True, ex=DRAFT_TTL):
@@ -533,7 +566,8 @@ async def decide(draft_id: str, decision: str, by: str, final_text: Optional[str
             _apply_selection(state, details)
             qr = await dispatch_payment_qr_async(phone, state, details["course"], details["package"], force_resend=True)
             if not qr:
-                return retry_later("Razorpay did not create the QR, so nothing was sent. Try again in a moment.")
+                app = CHANNEL_NAMES[channel_of(phone)]
+                return retry_later(f"The QR was not sent: Razorpay did not create it, or {app} refused it. Try again in a moment.")
             await save_user_state_async(phone, state)
         draft.update(status="sent", qr=details, qrId=qr.get("id"), qrUrl=qr.get("image_url"))
         return _finish(draft)

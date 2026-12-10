@@ -26,6 +26,7 @@ from src.state.chat_history import (
 )
 from src.state.csv_logger import log_message, log_message_async
 from src.state.payment_status import is_payment_verified
+from src.core.helpers.contact_phone import is_meta_user_key
 from src.state.chat_state import (
     mark_escalated,
     is_escalated,
@@ -807,6 +808,12 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
             if ad_tag:
                 state["ad_tag"] = str(ad_tag)
         reset_follow_up_timer(state)
+        if is_meta_user_key(phone) and not state.get("lead_name") and not state.get("lead_name_tried"):
+            state["lead_name_tried"] = True  # one lookup per lead; scripts/backfill_meta_names.py retries the rest
+            from src.services.meta_client import get_lead_name_async
+            name = await get_lead_name_async(phone)
+            if name:
+                state["lead_name"] = name
         await save_user_state_async(phone, state)
     except Exception as e:
         # Never persist an empty dict here: save_user_state would write course/timing/

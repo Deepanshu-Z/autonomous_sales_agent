@@ -1852,7 +1852,7 @@ async def dispatch_payment_qr_async(
         )
 
     # Deliver QR image directly to WhatsApp
-    from src.services.interakt import send_image_message_async
+    from src.services.interakt import send_image_message_async, send_outcome
     delivered = False
     if image_url:
         qr_media_url = image_url
@@ -1866,8 +1866,8 @@ async def dispatch_payment_qr_async(
     # Fallback to text message if image delivery failed
     if not delivered:
         fallback_msg = f"{caption}\n\n🖼️ *QR Code Image Link:* {image_url}"
-        await send_text_message_async(phone, fallback_msg)
-        delivered = True
+        # Refused (e.g. Meta's reply window is closed) = not sent. No answer = it may have gone out.
+        delivered = send_outcome(await send_text_message_async(phone, fallback_msg))[0] != "not_sent"
 
     if delivered:
         from datetime import datetime, timezone

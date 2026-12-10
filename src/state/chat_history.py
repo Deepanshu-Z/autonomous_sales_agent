@@ -102,6 +102,27 @@ def get_recent_history(phone: str, limit: int = HISTORY_CACHE_LIMIT):
     return history
 
 
+def get_last_user_message_at(phone: str):
+    """ISO time of the lead's own latest message, or None (none stored, or it could not be read).
+    The reply windows count from this; user_session_state.updated_at is also moved by CRM actions."""
+    if supabase is None:
+        return None
+    try:
+        result = (
+            supabase.table("chat_history")
+            .select("created_at")
+            .in_("phone", get_phone_variants(phone))
+            .eq("role", "user")
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+        return result.data[0]["created_at"] if result.data else None
+    except Exception as e:
+        print(f"[chat_history] last user message lookup failed: {e}")
+        return None
+
+
 def get_full_history_for_agent(phone: str):
     if supabase is None:
         return []

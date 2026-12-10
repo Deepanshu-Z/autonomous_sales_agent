@@ -30,8 +30,8 @@ def _get_client() -> httpx.AsyncClient:
     return _async_client
 
 
-async def _meta_post(endpoint: str, payload: dict, channel: Optional[str] = None, timeout=httpx.USE_CLIENT_DEFAULT) -> dict:
-    """Unified POST caller for all Meta Graph API endpoints with dual token support."""
+def _token_and_base(channel: Optional[str]) -> tuple:
+    """The access token and Graph host for a channel ('facebook', else Instagram). The token is "" when none is set."""
     fb_token = os.getenv("FACEBOOK_PAGE_ACCESS_TOKEN", "").strip()
     ig_token = os.getenv("META_PAGE_ACCESS_TOKEN", "").strip()
 
@@ -45,16 +45,19 @@ async def _meta_post(endpoint: str, payload: dict, channel: Optional[str] = None
         else:
             base_url = "https://graph.facebook.com"
 
+    if os.getenv("META_GRAPH_API_BASE"):
+        base_url = get_meta_settings()["graph_api_base"]
+    return token, base_url
+
+
+async def _meta_post(endpoint: str, payload: dict, channel: Optional[str] = None, timeout=httpx.USE_CLIENT_DEFAULT) -> dict:
+    """Unified POST caller for all Meta Graph API endpoints with dual token support."""
+    token, base_url = _token_and_base(channel)
     if not token:
         print("[meta_client] ⚠️ Neither META_PAGE_ACCESS_TOKEN nor FACEBOOK_PAGE_ACCESS_TOKEN is configured.")
         return {"error": "Missing Meta access token"}
 
-    settings = get_meta_settings()
-    if os.getenv("META_GRAPH_API_BASE"):
-        base_url = settings["graph_api_base"]
-
-    version = settings["graph_api_version"]
-    url = f"{base_url}/{version}/{endpoint.lstrip('/')}"
+    url = f"{base_url}/{get_meta_settings()['graph_api_version']}/{endpoint.lstrip('/')}"
 
     headers = {
         "Authorization": f"Bearer {token}",
@@ -71,6 +74,28 @@ async def _meta_post(endpoint: str, payload: dict, channel: Optional[str] = None
     except Exception as e:
         print(f"[meta_client] Request failed on {endpoint}: {e}")
         return {"error": str(e)}
+
+
+async def get_post_caption_async(post_id: str, channel: Optional[str] = None) -> Optional[str]:
+    """The caption of one of our posts (Facebook calls it 'message'). "" when it has none, None when Meta can't be read."""
+    token, base_url = _token_and_base(channel)
+    if not token:
+        return None
+    field = "message" if channel == "facebook" else "caption"
+    try:
+        resp = await _get_client().get(
+            f"{base_url}/{get_meta_settings()['graph_api_version']}/{post_id}",
+            params={"fields": field},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        data = resp.json()
+        if resp.status_code >= 400:
+            print(f"[meta_client] Could not read post {post_id} ({resp.status_code}): {data}")
+            return None
+        return str(data.get(field) or "").strip()
+    except Exception as e:
+        print(f"[meta_client] Could not read post {post_id}: {e}")
+        return None
 
 
 async def reply_to_comment_async(comment_id: str, message: str, channel: Optional[str] = None) -> dict:

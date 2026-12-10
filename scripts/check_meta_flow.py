@@ -176,5 +176,60 @@ sent.clear(), timeouts.clear()
 asyncio.run(meta_client.send_direct_message_async("u1", "hi", channel="instagram"))
 assert timeouts == [None], timeouts  # no override passed: text keeps the client's fast 12 s default
 
+# ── post context: the caption is read once per post and used for every comment on it ──
+import json
+from src.core import conversation_handler
+
+captions = {"p1": "Kathak batch with Vibha Ma'am, 5 PM", "empty": "", "event": "Lamp lighting at our event"}
+caption_reads, prompts, rules = [], [], []
+
+
+async def _caption(post_id, channel=None):
+    caption_reads.append(post_id)
+    return captions.get(post_id)  # unknown id = Meta could not be read (None)
+
+
+class _LLM:
+    async def ainvoke(self, messages):
+        system, user = (m.content for m in messages)
+        if system.startswith("You read the caption"):
+            note = {"course": "", "about": "Event", "class_ad": False} if "event" in user else \
+                {"course": "kathak", "about": "Class advert, Vibha Ma'am, 5 PM", "class_ad": True}
+            return type("R", (), {"content": json.dumps(note)})
+        prompts.append(user)
+        rules.append(system)
+        return type("R", (), {"content": json.dumps({"should_reply": True, "intent": "INQUIRY", "public_reply": "ok"})})
+
+
+class _TtlRedis(_Redis):
+    async def set(self, k, v, ex=None):
+        assert ex == meta_loader.POST_NOTE_TTL_SEC
+        self.d[k] = v
+
+
+KATHAK = "Interactive Kathak"  # the Course Info line of the kathak data file
+fake_redis = _TtlRedis()
+meta_client.get_post_caption_async = _caption
+conversation_handler._get_reply_llm = lambda: _LLM()
+
+
+def comment(text, post_id, course="all"):
+    asyncio.run(meta_loader.evaluate_and_generate_comment_actions_async(text, "asha", {"course": course}, post_id=post_id))
+    return prompts[-1]
+
+
+first, second = comment("timing?", "p1"), comment("fees?", "p1")
+assert caption_reads == ["p1"], caption_reads  # the second comment uses the saved note
+assert all("Vibha Ma'am, 5 PM" in p and KATHAK in p for p in (first, second)), (first, second)
+assert KATHAK not in comment("yoga fees?", "p1")  # a course named in the comment wins
+assert KATHAK not in comment("fees?", "p1", course="yoga")  # so does a course set by hand for the post
+for post_id in ("empty", "unreadable"):
+    assert "Post: unknown" in comment("fees?", post_id) and KATHAK not in prompts[-1], prompts[-1]
+assert list(fake_redis.d) == ["meta_post_note:instagram:p1"], fake_redis.d  # nothing saved without a caption
+comment("fees?", "p1")
+assert "End by inviting them to DM" in rules[-1]
+comment("❤️", "event")  # not a class advert: no standing DM invite
+assert "End by inviting them to DM" not in rules[-1] and "not a class advert" in rules[-1], rules[-1]
+
 print("OK: comments get a public reply only; all IG/FB DMs are answered; WhatsApp filter unchanged; META_LOG_ONLY sends nothing; "
-      "media sends use the long timeout, videos upload once then go by id")
+      "media sends use the long timeout, videos upload once then go by id; each post's caption is read once")

@@ -72,7 +72,9 @@ async def _handle_comment_async(
     # user_key = f"fb_{sender_id}" if channel == "facebook" else f"ig_{sender_id}"
 
     # 1. AI Intent & Safety Evaluation
-    actions = await evaluate_and_generate_comment_actions_async(comment_text, username, post_cfg)
+    actions = await evaluate_and_generate_comment_actions_async(
+        comment_text, username, post_cfg, post_id=post_id, channel=channel
+    )
     if not actions.get("should_reply"):
         reason = actions.get("reason") or actions.get("intent") or "Safety guard"
         print(f"[meta_routes] 🛡️ Comment guardrail: auto-reply suppressed for {comment_id} (@{username}) | Intent: {actions.get('intent')} | Reason: {reason}")
@@ -175,7 +177,8 @@ async def receive_meta_webhook(request: Request, background_tasks: BackgroundTas
 
                 channel = "facebook" if (obj_type == "page" or field == "feed") else "instagram"
                 comment_id = str(val.get("id") or val.get("comment_id") or "")
-                post_id = str(val.get("media", {}).get("id") or val.get("post_id") or val.get("parent_id") or "")
+                media = val.get("media", {})  # on an ad's comment, original_media_id is the post that was boosted
+                post_id = str(media.get("original_media_id") or media.get("id") or val.get("post_id") or val.get("parent_id") or "")
                 sender_id = str(val.get("from", {}).get("id") or val.get("sender_id") or "")
                 username = str(val.get("from", {}).get("username") or val.get("from", {}).get("name") or "")
                 text = str(val.get("text") or val.get("message") or "").strip()

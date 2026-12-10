@@ -25,6 +25,8 @@ import time
 from dataclasses import dataclass
 from typing import Optional, Dict, Any, List
 
+from src.core.helpers.contact_phone import ASK_NUMBER_ID, ask_number_for_offers, is_meta_user_key
+
 # =========================================================================
 # FOLLOW-UP SYSTEM MODE TOGGLE (SINGLE POINT OF ENTRY)
 # True  = Legacy Mode (5-min check-in -> 30-min agent handoff in Interakt)
@@ -259,6 +261,7 @@ def get_followup_decision(
     slot_eval: Optional[dict] = None,
     language: Optional[str] = None,
     qr_id: Optional[str] = None,
+    contact_phone: Optional[str] = None,
 ) -> FollowupDecision:
     """
     Core single-point-of-entry decision engine.
@@ -300,14 +303,22 @@ def get_followup_decision(
         )
         for i, (step_id, gap, label) in enumerate(steps):
             if step_id + tag not in sent_ids:
+                message, message_id, now_sent = get_qr_followup_message(course_name, i), step_id, [step_id + tag]
+                # Instagram / Facebook: the final reminder asks for their number instead. Once per person, not per QR.
+                if (step_id == "qr_followup_2h" and is_meta_user_key(phone)
+                        and not contact_phone and ASK_NUMBER_ID not in sent_ids):
+                    from src.core.kb_loader import format_support_executives_display
+                    message = ask_number_for_offers(language, format_support_executives_display())
+                    message_id, label = ASK_NUMBER_ID, "QR final reminder: asks the Instagram / Facebook lead for their number"
+                    now_sent.append(ASK_NUMBER_ID)
                 return FollowupDecision(
                     action="SEND_MESSAGE",
-                    message=get_qr_followup_message(course_name, i),
+                    message=message,
                     next_count=i + 1,
                     next_gap_seconds=gap,
                     step_label=label,
-                    message_id=step_id,
-                    updated_sent_ids=list(set(sent_ids + [step_id + tag])),
+                    message_id=message_id,
+                    updated_sent_ids=list(set(sent_ids + now_sent)),
                 )
         return FollowupDecision(
             action="SKIP",

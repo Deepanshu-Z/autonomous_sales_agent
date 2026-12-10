@@ -69,7 +69,7 @@ from src.state.chat_state import (
 from src.state.payment_status import is_payment_verified
 from src.core.helpers.contact_phone import (
     channel_of, is_meta_user_key, parse_mobile_number, looks_like_number_attempt,
-    ask_missing_details, noted, retype_number_reply,
+    ask_missing_details, noted, retype_number_reply, offer_number_thanks, ASK_NUMBER_ID,
 )
 
 QR_REUSE_MARGIN_SEC = 600  # a QR closing within 10 min is not re-sent: a fresh one is made instead
@@ -117,6 +117,25 @@ async def handle_incoming_message(
     Returns {"reply": str, "new_state": dict} — the caller persists
     new_state and appends both messages to history.
     """
+    # ── Instagram/Facebook lead who hasn't paid: keep the mobile number they type, for the counsellors ──
+    # (After paying, the block further down collects it with the Gmail.) A number already used for an earlier
+    # paid course is their enrollment contact: never replaced here.
+    shared_number = None
+    if (is_meta_user_key(session_state.get("phone")) and not is_payment_verified(session_state)
+            and not (session_state.get("paid_course") and session_state.get("contact_phone"))):
+        shared_number = parse_mobile_number(user_message)
+        just_digits = not any(c.isalpha() for c in user_message)  # nothing else to answer: no LLM needed
+        fixed_reply = None
+        if shared_number:
+            session_state["contact_phone"] = shared_number
+            if just_digits:
+                fixed_reply = offer_number_thanks(session_state.get("language"), "+" + shared_number)
+        elif (just_digits and looks_like_number_attempt(user_message)
+              and ASK_NUMBER_ID in (session_state.get("sent_followup_ids") or [])):
+            fixed_reply = retype_number_reply(session_state.get("language"))
+        if fixed_reply:
+            return {"reply": fixed_reply, "followup": None, "buttons": [], "new_state": session_state, "number_only": True}
+
     # 1. Silent semantic extraction — any language, no keyword matching.
     flags = await intent_classifier.extract_intent_and_state_changes(
         text=user_message,
@@ -127,6 +146,10 @@ async def handle_incoming_message(
     # Free trials are discontinued: trial interest becomes a 1 Week Pass request.
     from src.core.pricing_engine import route_week_pass, apply_week_pass
     flags = route_week_pass(flags)
+    if shared_number:  # "my number is …" answers our question: never off-topic (two guards below read this)
+        flags["is_out_of_scope"] = False
+        if flags.get("customer_intent") == "OUT_OF_SCOPE":
+            flags["customer_intent"] = "OTHER"
 
     # 2. Pure state merge.
     flags["_raw_text"] = user_message  # injected for deterministic language override
@@ -708,7 +731,10 @@ async def handle_incoming_message(
         messages.append(msg_cls(content=content))
     # Restate the language right next to the message: the long, Hinglish-heavy system prompt makes the model drift.
     _reply_lang = language_loader.reply_language(detected_lang)
-    messages.append(HumanMessage(content=f"{user_message}\n\n(Reply language: {_reply_lang})" if _reply_lang else user_message))
+    notes = f"\n\n(Reply language: {_reply_lang})" if _reply_lang else ""
+    if shared_number:
+        notes += "\n\n(The customer just shared their mobile number: thank them and say our counsellor will contact them on it.)"
+    messages.append(HumanMessage(content=f"{user_message}{notes}"))
 
     llm = _get_reply_llm()
     response = await llm.ainvoke(messages)
@@ -2036,6 +2062,15 @@ async def _handle_conversation_turn_unlocked(
     followup_msg = result.get("followup")
     new_state = result.get("new_state", state)
     last_turn = new_state.get("_last_turn", {})
+
+    if result.get("number_only"):  # an Instagram / Facebook lead sent just their mobile number: fixed reply, nothing else
+        reply = _format_for_whatsapp(reply_text)
+        await send_text_message_async(phone, reply)
+        await save_message_async(phone, "assistant", reply, response_time_sec=round(time.time() - start_time, 2))
+        asyncio.create_task(log_message_async(phone, "ai", reply))
+        arm_followup_timer(new_state, topic=text_clean)
+        await save_user_state_async(phone, new_state)
+        return {"status": "number_saved", "reply": reply}
 
     # ── 1-on-1 / private session request: share Customer Support numbers, then stop the bot and its follow-ups ──
     # Before the agent handoff, so "1-on-1 chahiye, kisi se baat karao" gets the numbers, not an Interakt agent.

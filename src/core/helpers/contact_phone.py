@@ -2,8 +2,9 @@
 contact_phone.py — the mobile number of an Instagram / Facebook customer.
 
 WhatsApp leads ARE their phone number (the user key). Instagram / Facebook leads are only an opaque
-page-scoped id (`ig_<IGSID>`, `fb_<PSID>`), so after paying they type their number into the chat next to
-their Gmail. Only that typed answer is used (never Razorpay's `contact`).
+page-scoped id (`ig_<IGSID>`, `fb_<PSID>`), so they type their number into the chat: before paying (the QR
+follow-up asks for it, for the counsellors) or after paying (next to their Gmail). Only that typed answer is
+used (never Razorpay's `contact`).
 
 No regex and no text matching: numbers are found by looking at digits, so it works in any language.
 """
@@ -65,7 +66,13 @@ def parse_mobile_number(text: str) -> Optional[str]:
         number = _is_real_number(digits, g.strip(_SEPARATORS).startswith("+")) if digits else None
         if number:
             found.add(number)
+    found -= _support_numbers()  # a quoted support number is ours, never the customer's
     return found.pop() if len(found) == 1 else None
+
+
+def _support_numbers() -> set:
+    from src.core.kb_loader import get_support_executives
+    return {"".join(c for c in str(e.get("phone") or "") if c.isdecimal()) for e in get_support_executives()}
 
 
 def looks_like_number_attempt(text: str) -> bool:
@@ -123,6 +130,29 @@ _RETYPE = {
     "hinglish": "Mobile number clear nahi padh paaye. 🙏 Kripya apna 10-digit mobile number phir se type karein, jaise *9876543210* 😊",
     "hindi": "मोबाइल नंबर साफ़ नहीं पढ़ पाए। 🙏 कृपया अपना 10 अंकों का मोबाइल नंबर दोबारा टाइप करें, जैसे *9876543210* 😊",
 }
+
+
+ASK_NUMBER_ID = "ask_mobile_number"  # in `sent_followup_ids`: this lead has been asked (once per person)
+
+_OFFERS_ASK = {
+    "english": "😊 Would you like extra discounts and offers on your classes?\nJust reply with your 10-digit mobile number, and our counsellor will call or WhatsApp you.\n\nYou can also call or message us anytime:\n{contacts}",
+    "hinglish": "😊 Kya aapko apni classes par extra discounts aur offers chahiye?\nBas apna 10-digit mobile number yahan reply karein, hamare counsellor aapko call ya WhatsApp karenge.\n\nAap humein kabhi bhi call ya message bhi kar sakte hain:\n{contacts}",
+    "hindi": "😊 क्या आपको अपनी क्लासेस पर अतिरिक्त डिस्काउंट और ऑफर्स चाहिए?\nबस अपना 10 अंकों का मोबाइल नंबर यहाँ भेजें, हमारे काउंसलर आपको कॉल या WhatsApp करेंगे।\n\nआप हमें कभी भी कॉल या मैसेज भी कर सकते हैं:\n{contacts}",
+}
+_OFFERS_THANKS = {
+    "english": "✅ Thank you! We have noted your number {v}. Our counsellor will contact you soon. 😊",
+    "hinglish": "✅ Thank you! Aapka number {v} note kar liya hai. Hamare counsellor aapse jaldi contact karenge. 😊",
+    "hindi": "✅ धन्यवाद! आपका नंबर {v} नोट कर लिया है। हमारे काउंसलर आपसे जल्द संपर्क करेंगे। 😊",
+}
+
+
+def ask_number_for_offers(language, contacts: str) -> str:
+    """The Instagram / Facebook QR reminder that asks for their number; `contacts` is the support team list."""
+    return _OFFERS_ASK[_kind(language)].format(contacts=contacts)
+
+
+def offer_number_thanks(language, value: str) -> str:
+    return _OFFERS_THANKS[_kind(language)].format(v=value)
 
 
 def ask_missing_details(language, need_email: bool, need_phone: bool) -> str:

@@ -401,7 +401,7 @@ def get_user_state(phone: str) -> dict:
                                 row["student_email"] = e_val
                         elif part_str.startswith("PHONE:"):
                             ph_val = part_str.replace("PHONE:", "").strip()
-                            if ph_val:
+                            if ph_val and not row.get("contact_phone"):  # the column wins: this text can be cut short
                                 row["contact_phone"] = ph_val
                         elif part_str.startswith("AMB_HR:"):
                             amb_val = part_str.replace("AMB_HR:", "").strip()
@@ -476,7 +476,7 @@ def save_user_state(phone: str, state: dict):
                 "low_confidence_count", "already_assigned",
                 "follow_up_count", "next_followup_due_at", "last_topic",
                 "is_qr_sent", "requests_qr", "course", "teacher", "qr_id", "payable_amount",
-                "updated_at", "qr_sent_at", "qr_generated_at", "lead_name"
+                "updated_at", "qr_sent_at", "qr_generated_at", "lead_name", "contact_phone"
             }
             db_state = {k: v for k, v in state.items() if k in SUPABASE_STATE_COLUMNS}
 
@@ -529,6 +529,8 @@ def save_user_state(phone: str, state: dict):
                 db_state.pop("qr_generated_at", None)
             if not state.get("lead_name"):  # never wipe a saved Instagram / Facebook name
                 db_state.pop("lead_name", None)
+            if not state.get("contact_phone"):  # never wipe a number the customer gave
+                db_state.pop("contact_phone", None)
 
             amt_val = state.get("last_qr_amount") or state.get("paid_amount") or state.get("amount") or state.get("fee")
             if amt_val is not None:
@@ -568,13 +570,14 @@ def save_user_state(phone: str, state: dict):
                 if isinstance(val, (int, float)):
                     from datetime import datetime, timezone
                     db_state["next_followup_due_at"] = datetime.fromtimestamp(val, tz=timezone.utc).isoformat()
-            for _ in range(3):
+            for _ in range(4):
                 try:
                     supabase.table("user_session_state").upsert(db_state, on_conflict="phone").execute()
                     break
                 except Exception as e:
                     # A newer column not added in Supabase yet: save everything else rather than lose the lead's state.
-                    column = next((c for c in ("qr_generated_at", "lead_name") if c in db_state and c in str(e)), None)
+                    newer = ("qr_generated_at", "lead_name", "contact_phone")
+                    column = next((c for c in newer if c in db_state and c in str(e)), None)
                     if not column:
                         raise
                     print(f"[chat_state] Column user_session_state.{column} is missing in Supabase; saving without it")

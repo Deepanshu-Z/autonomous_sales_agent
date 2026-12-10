@@ -123,6 +123,7 @@ async def process_single_lead(row: dict, now_ts: float):
             sent_ids=sent_ids,
             class_video_already_sent=bool(state.get("class_demo_video_sent")),
             qr_id=state.get("last_qr_id") or state.get("qr_id"),
+            contact_phone=state.get("contact_phone"),
         )
 
         # 4. Handle Decision

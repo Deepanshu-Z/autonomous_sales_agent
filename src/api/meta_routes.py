@@ -11,6 +11,7 @@ from src.core.meta_loader import (
     get_post_config,
     get_random_delay,
     evaluate_and_generate_comment_actions_async,
+    save_commenter_note_async,
     # [PRIVATE-DM OFF]
     # get_random_public_reply,
     # format_for_meta,
@@ -62,8 +63,8 @@ async def _handle_comment_async(
     1. Delay jitter to mimic human timing and avoid spam flags
     2. AI Intent & Safety Gate: evaluates comment (inquiry vs troll/complaint/spam/friend tag)
     3. If unsafe/negative/spam: suppresses auto-reply completely to protect brand
-    4. If safe: posts crisp public reply under the post. Nothing else: no private DM,
-       no chat history, no lead state, no follow-up timer (see [PRIVATE-DM OFF] below)
+    4. If safe: posts crisp public reply under the post, and notes what they commented on in case they DM us.
+       Nothing else: no private DM, no chat history, no lead state, no follow-up timer (see [PRIVATE-DM OFF] below)
     """
     delay = get_random_delay()
     await asyncio.sleep(delay)
@@ -79,6 +80,11 @@ async def _handle_comment_async(
         reason = actions.get("reason") or actions.get("intent") or "Safety guard"
         print(f"[meta_routes] 🛡️ Comment guardrail: auto-reply suppressed for {comment_id} (@{username}) | Intent: {actions.get('intent')} | Reason: {reason}")
         return
+
+    # Saved before the reply goes out, so it is there however quickly they DM.
+    if sender_id:
+        user_key = f"fb_{sender_id}" if channel == "facebook" else f"ig_{sender_id}"
+        await save_commenter_note_async(user_key, {"course": actions.get("course", ""), "about": actions.get("about", "")})
 
     public_msg = actions.get("public_reply")
     # [PRIVATE-DM OFF]

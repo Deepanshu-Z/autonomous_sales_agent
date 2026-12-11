@@ -1,5 +1,6 @@
 """Self-check: an Instagram/Facebook comment gets ONE public reply and nothing else (no private DM),
-every IG/FB DM is answered (even one from an unregistered ad), META_LOG_ONLY sends nothing, and media
+every IG/FB DM is answered (even one from an unregistered ad), META_LOG_ONLY sends nothing, a commenter's
+DM starts on the post's course, and media
 sends wait long enough for Meta (videos are uploaded once, then sent by id).
 Offline: no LLM, Meta, Redis or Supabase calls.
 Run: python scripts/check_meta_flow.py
@@ -32,7 +33,15 @@ async def _actions(*a, **k):
     return {"should_reply": True, "public_reply": "DM us for details", "private_dm": "must not be sent"}
 
 
+notes = []
+
+
+async def _save_note(user_key, note):
+    notes.append((user_key, note))
+
+
 meta_client._meta_post = _record
+meta_routes.save_commenter_note_async = _save_note
 meta_routes.evaluate_and_generate_comment_actions_async = _actions
 meta_routes.get_random_delay = lambda: 0
 
@@ -40,6 +49,9 @@ for channel, endpoint in (("instagram", "c1/replies"), ("facebook", "c1/comments
     sent.clear()
     asyncio.run(meta_routes._handle_comment_async({"course": "yoga"}, "c1", "u1", "asha", "p1", "fees?", channel))
     assert sent == [(endpoint, {"message": "DM us for details"})], sent
+
+# Each commenter is remembered under the same key their DM will arrive with.
+assert [k for k, _ in notes] == ["ig_u1", "fb_u1"], notes
 
 # Fallback replies (used when the LLM fails) must not claim we already messaged the commenter.
 old = set(meta_loader.get_meta_config()["_private_dm_off_public_replies"])
@@ -124,7 +136,7 @@ assert meta_client.MEDIA_TIMEOUT.read >= 45, "must outlast Meta's 9-26 s video f
 class _Redis:
     def __init__(self): self.d = {}
     async def get(self, k): return self.d.get(k)
-    async def set(self, k, v): self.d[k] = v
+    async def set(self, k, v, ex=None): self.d[k] = v
     async def delete(self, k): self.d.pop(k, None)
 
 
@@ -231,5 +243,44 @@ assert "End by inviting them to DM" in rules[-1]
 comment("❤️", "event")  # not a class advert: no standing DM invite
 assert "End by inviting them to DM" not in rules[-1] and "not a class advert" in rules[-1], rules[-1]
 
+# The reply is answered from all of the course data, and hands back what to carry into the DM.
+actions = asyncio.run(meta_loader.evaluate_and_generate_comment_actions_async("which teachers?", "asha", {"course": "all"}, post_id="p1"))
+assert (actions["course"], actions["about"]) == ("kathak", "Class advert, Vibha Ma'am, 5 PM"), actions
+for detail in ("batch_timings", "teacher_batches", "syllabus", "certification_structure", "what_to_keep_ready", "GST", "refund_policy"):
+    assert detail in prompts[-1], detail
+for private in ("support_and_escalation", "ai_behavior_rules", "coupon_code"):
+    assert private not in prompts[-1], private
+
+# ── a commenter's DM starts on the post's course, once, and never over a choice in progress ──
+fake_redis = _Redis()
+state, turns, welcomes = {}, [], []
+
+
+async def _get_state(phone): return state
+async def _save_state(phone, new): state.update(new)
+async def _turn(phone, text, history=None, start_time=None): turns.append(state.get("course"))
+async def _welcome(phone, message): welcomes.append(message)
+
+
+tasks.get_user_state_async, tasks.save_user_state_async = _get_state, _save_state
+tasks.handle_conversation_turn_async, tasks.send_text_message_async = _turn, _welcome
+
+
+def dm(note, before):
+    state.clear(), state.update(before), turns.clear()
+    if note:
+        asyncio.run(meta_loader.save_commenter_note_async("ig_u9", note))
+    asyncio.run(tasks.handle_ai_reply_async("ig_u9", "yoga fees?", []))
+    return state.get("course")
+
+
+note = {"course": "kathak", "about": "Class advert, 5 PM"}
+assert dm(note, {}) == "kathak" and turns == ["kathak"] and not welcomes, (state, turns, welcomes)
+kept = asyncio.run(meta_loader.get_commenter_note_async("ig_u9"))
+assert kept == {"course": "", "about": "Class advert, 5 PM"}, kept  # course used once, post details stay
+assert dm(None, {"course": "yoga", "welcome_sent": True}) == "yoga"  # they moved on: not switched back
+assert dm(note, {"course": "yoga", "package": "3 Months", "welcome_sent": True}) == "yoga"
+
 print("OK: comments get a public reply only; all IG/FB DMs are answered; WhatsApp filter unchanged; META_LOG_ONLY sends nothing; "
-      "media sends use the long timeout, videos upload once then go by id; each post's caption is read once")
+      "media sends use the long timeout, videos upload once then go by id; each post's caption is read once; "
+      "a commenter's DM starts on the post's course")

@@ -709,6 +709,19 @@ async def handle_ai_reply_async(phone: str, text: str, history: list, start_time
 
     state = await get_user_state_async(phone)
 
+    # Someone who commented on one of our posts and now DMs us starts on that post's course.
+    commented = {}
+    if is_meta_user_key(phone):
+        from src.core.meta_loader import get_commenter_note_async, save_commenter_note_async
+        commented = await get_commenter_note_async(phone)
+        if commented.get("course"):
+            # Once per comment, and never over a batch or package they are already choosing or have paid for.
+            chosen = ("timing", "selected_timing", "selected_teacher", "package", "selected_duration", "order_id")
+            if not (is_payment_verified(state) or any(state.get(k) for k in chosen)):
+                state["course"] = commented["course"]
+                await save_user_state_async(phone, state)
+            await save_commenter_note_async(phone, {**commented, "course": ""})
+
     # Initial Campaign Welcome Flow (First Contact)
     from src.core import campaign_loader
     from src.services.quick_reply_service import send_followup_with_buttons_async
@@ -717,7 +730,8 @@ async def handle_ai_reply_async(phone: str, text: str, history: list, start_time
 
     # Turn 1: Send campaign welcome messages & buttons from ad_campaigns.json directly
     if not state.get("welcome_sent") and not has_prior_ai_reply:
-        campaign = campaign_loader.match_campaign(referral=referral, text=text)
+        # A commenter was told to DM for details: answer what they ask instead of sending an ad welcome.
+        campaign = None if commented and not referral else campaign_loader.match_campaign(referral=referral, text=text)
         if not campaign:
             print(f"[tasks] {phone}: Direct message with no campaign match — routing directly to conversational AI.")
             state["is_target_ad"] = True

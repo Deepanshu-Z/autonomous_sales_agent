@@ -1288,6 +1288,14 @@ def format_system_prompt(
     not_offered_rules = build_not_offered_context(course_dict)
     support_executives_display = kb_loader.format_support_executives_display()
 
+    # The model copies an earlier wrong answer from chat history unless this session context denies it outright.
+    if course_dict.get("course_overview", {}).get("recordings_available") is False:
+        state_context += (
+            f"- CLASS RECORDINGS FOR {active_title}: NONE. There are NO recordings at all, not of live classes and not "
+            "for missed classes, in the app or anywhere else. Any earlier message in this chat that says otherwise was a "
+            "MISTAKE: do NOT repeat it. If they ask about recordings, say plainly that there are none.\n"
+        )
+
     rendered = BASE_SYSTEM_TEMPLATE.format(
         state_context=state_context,
         course_data=course_json_str,

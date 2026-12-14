@@ -40,7 +40,8 @@
             "1 Year"
         ],
         "available_from_anywhere": true,
-        "recordings_available": false,
+        "recordings_available": true,
+        "recordings_note": "Class recordings are available in the Sensationz App.",
         "important_note": "Physical branches are office addresses only. Online Kathak classes are accessible from anywhere worldwide.",
         "certificate_provided": false
     },
@@ -370,7 +371,6 @@
         "other": [
             "Course completion certificate for short-term packages (1 Month, 3 Months, 6 Months)",
             "1-on-1 private classes",
-            "Recordings of live classes",
             "Leave or class pause",
             "Refunds"
         ]

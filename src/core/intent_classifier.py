@@ -162,6 +162,7 @@ def _empty_flags() -> Dict[str, Any]:
         "selected_timing": None,
         "timing_period": None,
         "numbers_not_timing": False,
+        "time_is_reference_only": False,
         "language_unclear": False,
         "wants_trust_proof": False,
         "selected_teacher": None,
@@ -472,6 +473,9 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
    - boolean, default false. Set true when the customer, in ANY language or script, wants, insists on or argues for a class time, teacher, days or start date DIFFERENT from the batch they already have, or says their current batch does not suit them, INCLUDING short follow-ups that only make sense from the transcript ("you said yes", "you told me that time", "it is not working for me"). Judge by MEANING of the LATEST message using the transcript, never by keywords.
    - false for questions about their own existing class (when is my class, how to join), for plain acknowledgements ("ok", "thanks"), and for simply attending or starting their existing batch (e.g. "from today").
 
+28. "time_is_reference_only":
+   - boolean, default false. Set true when the LATEST message mentions a class time ONLY to point at the teacher, class or video it is asking about (e.g. "what is the experience of the madam who takes the 7 pm class", "send the video of the 6 am teacher", "7 baje wali class ki fees?"), in ANY language or script. false whenever the customer chooses, wants, asks to join or asks to change to that time, answers which time suits them, or you are unsure. Judge by MEANING.
+
 RESPOND ONLY WITH STRICT JSON matching this schema:
 {
   "app_installed_stated": "confirmed" | "denied" | "unmentioned",
@@ -482,6 +486,7 @@ RESPOND ONLY WITH STRICT JSON matching this schema:
   "requested_timing_period": string | null,
   "timing_period": string | null,
   "numbers_not_timing": boolean,
+  "time_is_reference_only": boolean,
   "language_unclear": boolean,
   "wants_trust_proof": boolean,
   "wants_schedule_change": boolean,
@@ -534,6 +539,7 @@ Rules:
 - When "Payment QR Already Sent" is yes, requests_qr / PAYMENT_REQUEST is true ONLY if the latest message itself asks for the QR/link/UPI details again, says it was not received or cannot be scanned, or asks how to pay. Acknowledgements ("ok", "yes", "will pay soon"), thanks and other questions are false, whatever the bot's previous message said.
 - Demo-video requests are not tutorial-video requests. App and trial guide requests are separate from teacher demos.
 - Detect the language and script actually used. ASCII Hindi/Hinglish is Latin-script Hinglish; do not call it Devanagari.
+- time_is_reference_only is true when the LATEST message mentions a class time only to point at the teacher, class or video it asks about ("experience of the madam who takes the 7 pm class"); false when the customer chooses or wants that time, or if unsure.
 - wants_trust_proof is true when the customer doubts whether Sensationz is genuine/registered or asks for proof (GST number, registration, reviews, ratings, social media). A calm doubt is NOT is_complaint_or_refund; anger, refund demands and threats are.
 - wants_schedule_change is true when the LATEST message wants or insists on a class time / teacher / days / start date different from the batch they already have, or says it does not suit them, including transcript-dependent follow-ups ("you said yes", "you told me that time"); false for questions about their own class, plain acknowledgements, and simply attending or starting their existing batch ("from today").
 - Words like ok, yes, sir, mam, plz, pls, thanks do not make a message Hinglish; judge the whole message. language_unclear is true for acknowledgements, numbers/times, names, emails, single words, emojis (keep the earlier language); false when there are enough real words or an explicit language request.
@@ -549,6 +555,7 @@ Return exactly this schema, using null for unknown strings and false for unknown
   "requested_timing_period": string | null,
   "timing_period": string | null,
   "numbers_not_timing": boolean,
+  "time_is_reference_only": boolean,
   "language_unclear": boolean,
   "wants_trust_proof": boolean,
   "wants_schedule_change": boolean,
@@ -694,7 +701,7 @@ async def extract_intent_and_state_changes(
             "requests_human_agent", "wants_phone_call", "is_coupon_requested", "is_disinterested",
             "is_complaint_or_refund", "is_out_of_scope", "wants_stop_messaging", "wants_resend_video", "claims_payment_or_enrollment",
             "cannot_access_classes", "wants_demo", "wants_app_guide", "wants_app_video_guide",
-            "wants_trial_guide", "wants_trial_video_guide", "numbers_not_timing", "language_unclear", "wants_trust_proof", "wants_schedule_change",
+            "wants_trial_guide", "wants_trial_video_guide", "numbers_not_timing", "time_is_reference_only", "language_unclear", "wants_trust_proof", "wants_schedule_change",
         ]:
             val = clean.get(bool_key)
             if isinstance(val, str):
@@ -1052,6 +1059,18 @@ async def extract_intent_and_state_changes(
         )
         if not llm_saw_time:
             timing_requested = False
+        # A time named only to say WHICH teacher / class they are asking about is not their choice of batch.
+        if clean.get("time_is_reference_only"):
+            timing_requested = False
+            # The period too: "evening" + a teacher with one evening batch would book that batch all the same.
+            for key in ("selected_timing", "timing_period", "requested_timing_period", "requested_start_24h",
+                        "requested_end_24h"):
+                clean[key] = None
+            clean["timing_ambiguous"] = False
+            clean["timing_resolution_status"] = "NONE"
+            clean["timing_selection_attempted"] = False
+            if clean.get("customer_intent") == "TIMING_SELECTION":
+                clean["customer_intent"] = "QUESTION"
         if timing_requested:
             timing_resolution = resolve_catalog_batch_semantics(
                 active_cid,
@@ -1746,7 +1765,8 @@ def apply_extraction_to_state(state: Dict[str, Any], flags: Dict[str, Any]) -> D
                 new_state["selected_days"] = None
                 new_state["days_code"] = None
                 new_state["auto_assigned_slot_note"] = c_res.get("constraint_note")
-            elif c_res.get("auto_assigned_timing") and not current_timing:
+            # Asking about a teacher (their video, experience) must not book that teacher's only batch for them.
+            elif c_res.get("auto_assigned_timing") and not current_timing and is_selection_turn:
                 new_state["timing"] = c_res["auto_assigned_timing"]
                 new_state["selected_timing"] = c_res["auto_assigned_timing"]
                 new_state["auto_assigned_slot_note"] = c_res.get("constraint_note")

@@ -214,7 +214,21 @@ async def execute_agent_handoff_async(
     if is_protected and not is_meta_user_key(phone):
         # Same numbers block every time the customer replies is spam: send it once per cooldown, whoever calls.
         if time.time() - float((state or {}).get("support_contacts_sent_at") or 0) < SUPPORT_BLOCK_COOLDOWN_SEC:
-            print(f"[agent_handoff] {phone} ({stage_type}): support numbers already sent recently, not repeating")
+            # They have the numbers and are still asking (e.g. nobody picked up): silence loses them, so tell the
+            # team, and tell the customer only once, and only if the team really got the alert.
+            if time.time() - float((state or {}).get("team_alerted_at") or 0) < SUPPORT_BLOCK_COOLDOWN_SEC:
+                print(f"[agent_handoff] {phone} ({stage_type}): numbers sent and team told recently, not repeating")
+                return True
+            if not await alert_team_async(phone, f"Already has the support numbers, still needs a person: {escalation_reason}"):
+                return True
+            lang = str((state or {}).get("language") or "").lower()
+            reply = ("I have passed your message to our team, they will contact you. 🙏"
+                     if "english" in lang and "hinglish" not in lang else
+                     "Aapka message humari team tak pahunch gaya hai, woh aapse contact karenge. 🙏")
+            await send_text_message_async(phone, reply)
+            asyncio.create_task(save_message_async(phone, "assistant", reply))
+            state["team_alerted_at"] = int(time.time())
+            await save_user_state_async(phone, state)
             return True
         print(f"[agent_handoff] 🛡️ Agent assignment STRICTLY PROHIBITED for {phone} ({stage_type}). Providing all customer support executives.")
         support_contacts = _support_contacts()

@@ -93,7 +93,7 @@
             "allowed": true,
             "frequency_limit": "once a month",
             "allowed_during_first_month": true,
-            "rule": "Students are permitted to change their batch timing or time slot once a month if their schedule changes. If they ever miss an individual class, it cannot be rescheduled or carried over, but full session recordings are provided in the Sensationz App to practice anytime at their own pace."
+            "rule": "Students are permitted to change their batch timing or time slot once a month if their schedule changes. If they ever miss an individual class, it cannot be rescheduled or carried over. Class recordings depend on the course: they are provided only where that course's data says recordings_available is true."
         },
         "flexible_timings": {
             "daily_flexible_timings_allowed": false,

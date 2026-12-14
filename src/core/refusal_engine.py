@@ -65,7 +65,7 @@ COURSE OFFERINGS & POLICIES SUMMARY:
 - Cash or offline payments are STRICTLY NOT ACCEPTED.
 - Course fees once paid are non-refundable.
 - No bill, receipt or invoice of any kind is issued (not even digital or GST). The customer only gets an automatic confirmation message with the transaction ID once payment is received.
-- Offerings: 10 fixed batch timing slots available (ranging 5:00 AM to 8:00 PM) — students choose ONE fixed batch at enrollment; batch timing can be changed once a month. Flexible/on-demand timings are NOT offered. Recorded sessions in app, starter packages, certified instructors, beginner-friendly pace.
+- Offerings: 10 fixed batch timing slots available (ranging 5:00 AM to 8:00 PM) — students choose ONE fixed batch at enrollment; batch timing can be changed once a month. Flexible/on-demand timings are NOT offered. Only one class a day. Starter packages, certified instructors, beginner-friendly pace.
 
 
 ANALYSIS CRITERIA:
@@ -94,7 +94,7 @@ ANALYSIS CRITERIA:
 
 4. SOLUTION VIABILITY:
    - Can our system/knowledge base legitimately solve the customer's reason?
-     • Solvable: Budget/price (discount coupon, 1-month starter pack), schedule/timing (10 fixed batch slots 5AM–8PM to choose from, batch change allowed once a month, app recordings), beginner fear (interactive beginner classes, certified guidance), trust (demo videos).
+     • Solvable: Budget/price (discount coupon, 1-month starter pack), schedule/timing (10 fixed batch slots 5AM–8PM to choose from, batch change allowed once a month), beginner fear (interactive beginner classes, certified guidance), trust (demo videos).
      • Temporary / Situational Unavailability: Customer is currently at office/work, in a meeting, driving, traveling, or temporarily occupied. This is SOLVABLE by respecting their time, acknowledging their schedule politely with zero pressure, and letting them know they can connect whenever free (or we can check in later). Set `solution_viable` = true.
      • NOT Solvable: Customer insists on physical offline in-person studio classes, demands 1-on-1 private home tutors, demands cash payment at physical office, refund demand, or has unserviceable demands.
    - If the request cannot be fulfilled by our offerings -> `solution_viable` = false.
@@ -141,7 +141,7 @@ DECISION OUTCOMES:
             Warmly acknowledge their situation with zero pressure. Let them know they can finish their work and check out the details whenever they are free.
             Example tone (Hinglish): "Bilkul koi baat nahi! 😊 Aap apna office ka kaam complete kar lijiye. Jab bhi aap free hon, tab batayega — hum tab connect kar lenge. Have a productive day at work! 👍"
             Example tone (English): "No problem at all! 😊 Please focus on your work. Feel free to message whenever you are free and we can connect then. Have a great day! 👍"
-          - If doubt about schedule, timing flexibility, or missing classes: Warmly explain that live interactive classes run Mon-Fri (1 session/day) across 10 batch slots (5 AM to 8 PM). While day-to-day switching isn't available, they can change their batch once a month, and full recordings are available in the app if they ever miss a session.
+          - If doubt about schedule, timing flexibility, or missing classes: Warmly explain that live interactive classes run Mon-Fri (1 session/day) across 10 batch slots (5 AM to 8 PM). While day-to-day switching isn't available, they can change their batch once a month. Mention class recordings ONLY if ACTIVE COURSE CONTEXT says they are provided.
           - If doubt about teachers, exercise pace, or beginner guidance: Share YouTube demo video links from ACTIVE COURSE CONTEXT (if available) so they can see the beginner pace firsthand. Do NOT push paid packages.
           - If doubt about fees/pricing: Mention the starter package without being pushy.
           - Keep it inviting, empathetic, and friendly.
@@ -224,6 +224,7 @@ async def evaluate_refusal_async(
                 f"ACTIVE COURSE CONTEXT (SOURCE OF TRUTH):\n"
                 f"- Course Name: {course_name}\n"
                 f"- Starter Package: {starter_str}\n"
+                f"- Class Recordings: {'provided' if course_overview.get('recordings_available') else 'NOT provided'}\n"
                 f"- All Package Offer Prices: {all_pkgs}\n"
                 f"- YouTube Demo Videos: {demo_str}\n"
                 f"- Unoffered / Excluded: {', '.join(not_offered.get('course_types', []))}"

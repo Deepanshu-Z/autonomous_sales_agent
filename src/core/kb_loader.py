@@ -207,8 +207,15 @@ def get_course_data(course_id: str = "") -> Dict[str, Any]:
 
     # Unknown or unselected course — do NOT silently fall back to yoga!
     catalog_courses = [c.get("name", c.get("id", "").title()) for c in get_course_catalog()]
+    # With no course chosen there is no recordings_available to read, and the AI answered "no recordings" for all.
+    recordings = {True: [], False: []}
+    for c in get_course_catalog():
+        overview = ((c.get("has_full_kb") and _load_course_file(c["id"])) or {}).get("course_overview", {})
+        if "recordings_available" in overview:
+            recordings[bool(overview["recordings_available"])].append(c.get("name", c["id"]))
     return {
         **shared,
+        "class_recordings_by_course": {"provided": recordings[True], "not_provided": recordings[False]},
         "course_overview": {
             "name": "Course Not Selected",
             "available_courses": catalog_courses,

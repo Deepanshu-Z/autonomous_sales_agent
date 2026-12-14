@@ -2172,6 +2172,11 @@ async def _handle_conversation_turn_unlocked(
             new_state["refusal_stage"] = 0
             current_refusal_stage = 0
 
+    # A plain "Hello" days after "no thanks" is a fresh start, not another refusal (they got the goodbye again).
+    if current_refusal_stage == 2 and last_turn.get("intent") == "GREETING" and not last_turn.get("is_disinterested"):
+        new_state["refusal_stage"] = 0
+        current_refusal_stage = 0
+
     # Slot selection guard: If user is actively selecting/changing a slot, it CANNOT be a refusal
     is_active_selection = bool(
         last_turn.get("intent") in ("TIMING_SELECTION", "TEACHER_SELECTION", "PACKAGE_SELECTION", "COURSE_SELECTION", "DAY_SELECTION")

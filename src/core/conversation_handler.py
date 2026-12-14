@@ -52,6 +52,7 @@ from src.core import prompt as prompt_module
 from src.core.refusal_engine import evaluate_refusal_async
 from src.services.interakt import send_text_message_async
 from src.services.agent_handoff import execute_agent_handoff_async
+from src.services.agent_summary import alert_team_async
 from src.state.chat_history import save_message_async
 from src.state.csv_logger import log_message_async
 from src.state.chat_state import (
@@ -2096,6 +2097,8 @@ async def _handle_conversation_turn_unlocked(
         new_state["is_escalated"] = True
         mark_escalated(phone)
         await save_user_state_async(phone, new_state)
+        if is_meta_user_key(phone):  # nothing else tells the team about an Instagram / Facebook chat
+            await alert_team_async(phone, "Asked for 1-on-1 classes (got the support numbers, AI stopped)", text)
         return {"status": "one_on_one_support", "reply": reply}
 
     # Check for Human Agent Escalation (Chat handoff to CRM sales agent)
@@ -2255,9 +2258,10 @@ async def _handle_conversation_turn_unlocked(
                     # Save this turn's state BEFORE the handoff: the handoff reloads it and adds the
                     # escalation / assigned agent. (Saving new_state AFTER it used to wipe both.)
                     await save_user_state_async(phone, new_state)
-                    if is_prot:
+                    if is_prot and not is_meta_user_key(phone):
                         # Refund / legal / harassment from a paid or QR-sent lead: only a human can resolve it,
-                        # so they get the support numbers (sent once, see agent_handoff).
+                        # so they get the support numbers (sent once, see agent_handoff). Instagram / Facebook fall
+                        # through: the team is alerted and they get the notice, not silence.
                         await execute_agent_handoff_async(
                             phone,
                             user_reply_text=None,

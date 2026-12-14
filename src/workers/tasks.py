@@ -26,8 +26,10 @@ from src.state.chat_history import (
 )
 from src.state.csv_logger import log_message, log_message_async
 from src.state.payment_status import is_payment_verified
-from src.core.helpers.contact_phone import is_meta_user_key
+from src.core.helpers.contact_phone import is_meta_user_key, parse_mobile_number, _kind
+from src.core.intent_classifier import classify_dm_async
 from src.state.chat_state import (
+    is_at_qr_stage,
     mark_escalated,
     is_escalated,
     get_user_state,
@@ -43,7 +45,7 @@ from src.state.chat_state import (
 )
 from src.services.redis_client import get_redis_connection, get_async_redis_connection
 from src.core.sales_followup import get_sales_followup
-from src.services.agent_summary import send_agent_summary_async
+from src.services.agent_summary import send_agent_summary_async, alert_team_async
 from src.services.agent_handoff import execute_agent_handoff_async, get_next_agent_email
 from src.core.refusal_engine import evaluate_refusal_async
 from src.core.contextual_followup import generate_contextual_followup_async
@@ -51,7 +53,7 @@ from src.core.coupons import (
     format_coupon_banner, get_all_coupon_codes, get_coupon_details,
     detect_package_from_text
 )
-from src.core.conversation_handler import handle_conversation_turn_async
+from src.core.conversation_handler import handle_conversation_turn_async, _in_customer_language
 import re
 from src.core import kb_loader
 from src.core.lead_logger import log_lead_action, extract_lead_details
@@ -781,6 +783,96 @@ async def handle_ai_reply_async(phone: str, text: str, history: list, start_time
 
     # All subsequent turns handled dynamically by Two-Step Semantic Architecture (zero hardcoded values)
     await handle_conversation_turn_async(phone, text, history=history, start_time=start_time)
+
+
+# ---------------------------------------------------------------------------
+# Instagram / Facebook: only course enquiries get a sales reply (WhatsApp is never gated)
+# ---------------------------------------------------------------------------
+META_MUTED_ALERT_GAP_SEC = 3600
+_TEAM_WILL_REPLY = {
+    "english": "Our team will reply to you shortly 🙏",
+    "hinglish": "Hamari team aapko jald hi reply karegi 🙏",
+    "hindi": "हमारी टीम आपको जल्द ही जवाब देगी 🙏",
+}
+
+
+def _meta_gate_mode(phone: str) -> str:
+    """META_INTENT_GATE: "on", "log" (only report to the team) or "off" (default). Always "off" for WhatsApp."""
+    mode = os.getenv("META_INTENT_GATE", "").strip().lower()
+    return mode if mode in ("on", "log") and is_meta_user_key(phone) else "off"
+
+
+async def _meta_dm_intent(text: str, history: list, state: dict, has_course: bool, ad_click: bool = False) -> tuple:
+    """(intent, language): the cases that need no model first, then the classifier."""
+    if ad_click or (parse_mobile_number(text) and not any(c.isalpha() for c in text)):
+        return "course", ""
+    if not any(c.isalnum() for c in text):  # only emoji / punctuation
+        previous = next((t.get("content") or "" for t in reversed(history) if t.get("role") == "user"), None)
+        if not has_course or (previous is not None and not any(c.isalnum() for c in previous)):
+            return "ignore", ""  # stops the emoji back-and-forth
+    stage = "paid" if is_payment_verified(state) else "qr_pending" if is_at_qr_stage(state) else ""
+    return await classify_dm_async(text, history, stage)
+
+
+async def _meta_gate(phone: str, text: str, history: list, state: dict, mode: str, ad_click: bool,
+                     start_time: float, referral: dict):
+    """
+    Acts on an Instagram / Facebook DM that is not a course enquiry. Returns (action, reason) for the lead log,
+    or None to carry on with the usual AI reply.
+    """
+    from src.core.meta_loader import get_commenter_note_async
+    # A course lead, even with none saved: they commented on a class post, or have named a course before. It keeps
+    # a later "hi" (or an "ok" the model reads as a greeting) from being met with silence.
+    has_course = bool(
+        state.get("course")
+        or (await get_commenter_note_async(phone)).get("course")
+        or any(kb_loader.detect_course_from_text(t.get("content")) for t in history if t.get("role") == "user")
+    )
+    intent, language = await _meta_dm_intent(text, history, state, has_course, ad_click)
+    if intent == "course" or (intent == "greeting" and has_course):
+        return None
+    first_hello = intent == "greeting" and not any(t.get("role") == "assistant" for t in history)
+    if mode == "log":
+        if not first_hello:  # a first hello is answered either way
+            would = "hand over" if intent == "team" else "ignore"
+            await alert_team_async(phone, f"LOG ONLY, would {would} (the AI replied as usual)", text)
+        return None
+    if first_hello:  # one reply, no follow-ups
+        await handle_ai_reply_async(phone, text, history, start_time, referral=referral)
+        state = await get_user_state_async(phone)
+        reset_follow_up_timer(state)
+        await save_user_state_async(phone, state)
+        return "REPLIED", "Greeting: one reply, no follow-ups"
+    if intent == "team":
+        language = state.get("language") or language
+        line = await _in_customer_language(_TEAM_WILL_REPLY[_kind(language)], language)
+        told = await execute_agent_handoff_async(
+            phone, user_reply_text=line, escalation_reason="Not a course enquiry: needs a person",
+            start_time=start_time, send_connecting_notice=False,
+        )
+        return "REPLIED", "Needs a person: handed to the team" if told else "Needs a person: team alert failed"
+    return "IGNORED", f"Not a course enquiry ({intent})"
+
+
+async def _alert_muted_dm(phone: str, text: str, history: list, state: dict) -> None:
+    """A muted chat gets no reply: tell the team someone is waiting, at most hourly (always for a phone number)."""
+    intent, _ = await _meta_dm_intent(text, history, state, bool(state.get("course")))
+    if intent not in ("course", "team"):
+        return
+    ar = get_async_redis_connection()
+    key = f"meta_muted_alert:{phone}"
+    try:
+        if not parse_mobile_number(text) and await ar.get(key):
+            return
+    except Exception as e:
+        print(f"[tasks] {phone}: muted-alert cooldown unreadable, alerting anyway: {e}")
+    if await alert_team_async(phone, "Waiting for a reply (the AI is muted in this chat)", text):
+        try:
+            await ar.set(key, "1", ex=META_MUTED_ALERT_GAP_SEC)
+        except Exception as e:
+            print(f"[tasks] {phone}: muted-alert cooldown not saved: {e}")
+
+
 # ---------------------------------------------------------------------------
 # Main processing pipeline (NO per-phone Redis lock — debouncer handles it)
 # ---------------------------------------------------------------------------
@@ -846,8 +938,10 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
 
     # Save incoming message (fire-and-forget in background)
     try:
-        asyncio.create_task(save_message_async(phone, "user", text))
+        saved = asyncio.create_task(save_message_async(phone, "user", text))
         asyncio.create_task(log_message_async(phone, "user", text))
+        if is_meta_user_key(phone):
+            await saved  # a team alert later in this turn quotes it
     except Exception as e:
         pass
 
@@ -928,6 +1022,8 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
                 action_taken="IGNORED",
                 reason="Already escalated to human agent (AI staying out)",
             )
+            if _meta_gate_mode(phone) != "off":
+                await _alert_muted_dm(phone, text, history, state)
             return
 
     # Assign to Supreme Owner for monitoring (Interakt only): on first contact, and again on an
@@ -944,6 +1040,18 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
         else:
             state["already_assigned"] = True
             await save_user_state_async(phone, state)
+
+    # Instagram/Facebook: only course enquiries get a sales reply. Before the trigger words below, so that
+    # "support my page" is read by meaning.
+    mode = _meta_gate_mode(phone)
+    if mode != "off":
+        handled = await _meta_gate(phone, text, history, state, mode, is_target_ad_inquiry, start_time, referral)
+        if handled:
+            action, reason = handled
+            print(f"[3] 🚦 ACTION   : {phone} -> {reason}")
+            print("="*80 + "\n")
+            log_lead_action(lead_no=phone, lead_details=lead_details, action_taken=action, reason=reason)
+            return
 
     # Check for human agent trigger words
     text_lower = text.lower()

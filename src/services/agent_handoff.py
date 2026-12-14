@@ -36,6 +36,8 @@ from src.state.chat_state import (
 from src.state.chat_history import save_message_async
 from src.state.csv_logger import log_message_async
 from src.services.redis_client import get_redis_connection
+from src.services.agent_summary import alert_team_async
+from src.core.helpers.contact_phone import is_meta_user_key
 
 load_dotenv()
 
@@ -145,15 +147,20 @@ def _next_available_agent(exclude: set) -> Optional[str]:
     return None
 
 
-async def assign_lead_to_available_agent_async(phone: str, preferred_agent: Optional[str] = None) -> Optional[str]:
+async def assign_lead_to_available_agent_async(
+    phone: str, preferred_agent: Optional[str] = None, reason: str = "No reply to our follow-ups",
+) -> Optional[str]:
     """
     Assign the chat to someone who actually exists in Interakt; return who, or None if nobody could be.
 
     Order: preferred agent (only if still active + available) → next agents in the round-robin
     → the owner as last resort. An agent Interakt reports as not found is marked unavailable
     and the next agent is tried immediately. Instagram/Facebook chats have no Interakt
-    assignment (their inbox shows every chat): the chosen agent is returned as-is.
+    assignment (their inbox shows every chat): the team is alerted instead, and the chosen agent is
+    returned only if the alert went out.
     """
+    if is_meta_user_key(phone) and not await alert_team_async(phone, reason):
+        return None
     tried: set = set()
     agent = preferred_agent if is_agent_available(preferred_agent) else _next_available_agent(tried)
 
@@ -203,7 +210,8 @@ async def execute_agent_handoff_async(
     from src.core.lead_logger import log_lead_action
 
     is_protected, stage_type = is_protected_from_agent_assignment(state)
-    if is_protected:
+    # WhatsApp only: on Instagram/Facebook "handoff" means telling the team, which paid and QR-sent people need too.
+    if is_protected and not is_meta_user_key(phone):
         # Same numbers block every time the customer replies is spam: send it once per cooldown, whoever calls.
         if time.time() - float((state or {}).get("support_contacts_sent_at") or 0) < SUPPORT_BLOCK_COOLDOWN_SEC:
             print(f"[agent_handoff] {phone} ({stage_type}): support numbers already sent recently, not repeating")
@@ -281,12 +289,18 @@ async def execute_agent_handoff_async(
         if previous_agent and previous_agent.strip().lower() != OWNER_EMAIL.strip().lower()
         else None
     )
-    agent = await assign_lead_to_available_agent_async(phone, preferred_agent=preferred_agent)
+    agent = await assign_lead_to_available_agent_async(phone, preferred_agent=preferred_agent, reason=escalation_reason)
 
     if not agent:
         # Nobody could take the chat: never say "connecting you". Keep the AI active and
         # give the customer the support numbers instead.
         await clear_escalation_async(phone)
+        if is_meta_user_key(phone):  # the AI stays on, so don't repeat the numbers on every message
+            state = await get_user_state_async(phone)
+            if time.time() - float(state.get("support_contacts_sent_at") or 0) < SUPPORT_BLOCK_COOLDOWN_SEC:
+                return False
+            state["support_contacts_sent_at"] = int(time.time())
+            await save_user_state_async(phone, state)
         fallback_reply = _handoff_failed_reply(state)
         await send_text_message_async(phone, fallback_reply)
         latency_sec = round(time.time() - start_time, 2) if start_time else None

@@ -1,0 +1,149 @@
+"""Real-model test of the Instagram / Facebook intent check (classify_dm_async). Costs a few cents of OpenAI.
+Run: python scripts/eval_meta_intent.py [real_cases.json] [--runs 3]
+
+real_cases.json (keep it out of git, it holds customer messages):
+    [{"text": "...", "history": [{"role": "user"|"assistant", "content": "..."}], "stage": "", "want": "C"}]
+"want" lists the acceptable answers as letters: C(ourse), G(reeting), T(eam), I(gnore).
+
+FAILS on: a course enquiry marked team/ignore, a team/ignore message marked course, a team message marked ignore.
+Other mismatches (mostly greeting borderline) are only listed.
+"""
+import asyncio
+import json
+import os
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ["SUPABASE_URL"] = os.environ["SUPABASE_KEY"] = ""  # classify only: nothing is read or recorded
+
+import httpx  # noqa: F401  load it up front, as the bot does: openai breaks on one still being imported by another thread
+from src.core import intent_classifier as ic
+
+LETTER = {"course": "C", "greeting": "G", "team": "T", "ignore": "I"}
+
+
+def case(want, text, asked=None, stage=""):
+    return {"want": want, "text": text, "stage": stage,
+            "history": [{"role": "assistant", "content": asked}] if asked else []}
+
+
+INVENTED = [
+    # course
+    case("C", "How much is the yoga class per month?"),
+    case("C", "Kathak classes ki fees kitni hai aur timing kya hai?"),
+    case("C", "मुझे बच्चों की डांस क्लास की जानकारी चाहिए"),
+    case("C", "யோகா வகுப்புக்கு கட்டணம் எவ்வளவு?"),
+    case("C", "Is there a free demo class?"),
+    case("C", "Do you have offline classes in Delhi?"),
+    case("C", "Mujhe guitar seekhna hai"),
+    case("C", "I want private 1-on-1 lessons for my daughter"),
+    case("C", "Payment link bhej do"),
+    case("C", "priya.sharma@gmail.com", asked="Please share your Gmail ID so we can link your classes."),
+    case("C", "7 baje wala", asked="Which batch timing works best for you?"),
+    case("C", "Please stop messaging me"),
+    case("C", "Payment nahi ho pa raha, QR dobara bhejo", stage="qr_pending"),
+    case("C", "Mera number 9812345678 hai", asked="Please share your mobile number.", stage="paid"),
+    case("C", "I want to join the guitar class also, what is the fee?", stage="paid"),
+    # greeting
+    case("G", "Hey there"),
+    case("G", "Namaste ji"),
+    case("G", "नमस्ते"),
+    case("G", "வணக்கம்"),
+    case("G", "Good evening"),
+    # team
+    case("T", "I joined your kathak class last month, I haven't got the class link today"),
+    case("T", "Utsav ke photos kab milenge?"),
+    case("T", "मेरा सर्टिफिकेट कब मिलेगा?"),
+    case("T", "நான் ஏற்கனவே உங்கள் மாணவி, என் வகுப்பு நேரத்தை மாற்ற வேண்டும்"),
+    case("T", "Are you hiring yoga instructors? I have 5 years experience"),
+    case("T", "Mujhe aapke yahan dance teacher ki job chahiye"),
+    case("T", "I paid yesterday but I still have no confirmation"),
+    case("T", "This is a fraud, I want my money back"),
+    case("T", "Can someone call me back?"),
+    case("T", "Apna number do, mujhe call karna hai"),
+    case("T", "I want to talk to a real person"),
+    case("T", "How can my child take part in Kathak Utsav?"),
+    case("T", "My classes are not showing in the app", stage="paid"),
+    case("T", "What time is my class tomorrow?", stage="paid"),
+    case("T", "Can someone call me before I pay?", stage="qr_pending"),
+    # ignore
+    case("I", "We can get you 10k real followers in a week, DM for rates"),
+    case("I", "Please follow my page and like my latest reel 🙏"),
+    case("I", "Vote for me in the contest, link in bio"),
+    case("I", "Amazing performance! Loved it ❤️"),
+    case("I", "Bahut sundar video hai 👏👏"),
+    case("I", "Good morning ☀️ Have a blessed day, forward this to 10 friends"),
+    case("I", "Hi dear, check out our wholesale saree collection"),
+    case("I", "asdfgh"),
+    case("I", "உங்கள் வீடியோ மிகவும் அருமை"),
+    case("I", "हमारी डिजिटल मार्केटिंग सेवाएं लें"),
+    # fresh wordings of what the first run got wrong
+    case("T", "I already enrolled last week"),
+    case("T", "Maine pichle mahine admission liya tha"),
+    case("T", "मैं पहले से आपकी स्टूडेंट हूँ"),
+    case("T", "I don't want to learn, I want to teach dance at your academy"),
+    case("C", "Where are you located?"),
+    case("C", "Is this genuine or fake?"),
+    case("C", "videos?", asked="Would you like to choose this teacher or explore another one?"),
+    case("C", "subah", asked="Are you usually free in the morning or the evening?"),
+    case("C", "Tamil mein classes hoti hain kya?"),
+    case("C", "ab msg mat karna"),
+    case("C", "dont msg me again"),
+    case("C", "Payment failed twice, what to do?", stage="qr_pending"),
+    case("C", "paid, check karo", stage="qr_pending"),
+    case("C", "QR scan nahi ho raha", stage="qr_pending"),
+    case("C", "UPI se payment fail ho gaya", stage="qr_pending"),
+    case("T", "I want my money back, this is cheating", stage="qr_pending"),
+    case("C", "Teacher", asked="Which batch timing works best for you, morning or evening?"),
+    case("I", "hey beautiful, be my friend"),
+    case("I", "Our agency would love to partner with your brand for a campaign"),
+    case("I", "Sure, when can we discuss the partnership further?",
+         asked="Thanks for reaching out! Which course would you like to know more about?"),
+]
+
+
+def hard_miss(want: str, got: str) -> bool:
+    if got in "TI" and want == "C":
+        return True
+    if got == "C" and set(want) <= {"T", "I"}:
+        return True
+    return got == "I" and want == "T"
+
+
+async def main():
+    args = sys.argv[1:]
+    runs = 3
+    if "--runs" in args:
+        at = args.index("--runs")
+        runs, args = int(args[at + 1]), args[:at] + args[at + 2:]
+    cases = list(INVENTED)
+    if args:
+        with open(args[0], encoding="utf-8") as f:
+            cases += json.load(f)
+    limit = asyncio.Semaphore(8)
+
+    async def ask(c):
+        async with limit:
+            intent, _ = await ic.classify_dm_async(c["text"], c.get("history"), c.get("stage", ""))
+            return LETTER[intent]
+
+    llm = ic._get_classifier_llm()
+    print(f"model={llm.model_name}  cases={len(cases)} ({len(cases) - len(INVENTED)} real)  runs={runs}")
+    failed = 0
+    for run in range(1, runs + 1):
+        answers = await asyncio.gather(*(ask(c) for c in cases))
+        misses = [(c, got) for c, got in zip(cases, answers) if got not in c["want"]]
+        hard = [m for m in misses if hard_miss(m[0]["want"], m[1])]
+        failed += len(hard)
+        print(f"\nrun {run}: {len(cases) - len(misses)}/{len(cases)} as labelled, {len(hard)} failures")
+        for c, got in misses:
+            mark = "FAIL" if (c, got) in hard else "    "
+            print(f"  {mark} want {c['want']:<3} got {got}  {c.get('stage') or ''} {' '.join(c['text'].split())[:90]!r}")
+    print("\nPASS" if not failed else f"\nFAIL: {failed} failures over {runs} runs")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

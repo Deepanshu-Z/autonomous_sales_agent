@@ -87,6 +87,68 @@ def is_one_on_one_request(text: str) -> bool:
     return bool(match) and not _REFUSED_BEFORE.search(t[:match.start()])
 
 
+# ── Instagram / Facebook DMs: only course enquiries get a sales reply (WhatsApp never calls this) ────
+DM_INTENTS = ("course", "greeting", "team", "ignore")
+
+_DM_INTENT_PROMPT = """You sort Instagram / Facebook messages sent to Sensationz, which sells live online classes (yoga, kathak, dance, Zumba, guitar, keyboard, music, drawing, acting, spoken English, face yoga) and runs events such as Kathak Utsav.
+
+Judge the LATEST message by its meaning, in any language, script or spelling. The earlier turns are context only: a short reply to something we asked is an answer to it.
+
+First: asking us to stop messaging, or saying they are not interested, is always "course", because our assistant records the opt-out.
+Otherwise pick the first that fits:
+
+"team" - a person on our team must handle it:
+- says they are already our student, or joined, renewed or extended earlier
+- an existing student about their classes or account: class link, recordings, photos, certificate, batch change, missed class, classes not showing
+- anything about our events or competitions such as Kathak Utsav: taking part, tickets, results, photos
+- says they want to teach for us rather than learn, or wants a job or internship
+- a complaint, anger, a refund demand, or money taken with nothing received
+- asks to be called or to talk to a person, or asks for our phone number
+"course" - anything about joining our classes, or about Sensationz itself:
+- courses, a course name on its own, fees, offers, timings, trial or demo, videos, teachers, how classes work, the app, one-to-one classes, also a class we may not teach
+- paying, a payment that failed or will not go through, or asking for the payment link or QR again
+- where we are, who we are, whether we are genuine, which language classes are in
+- an answer to something we asked, however short: yes or no, a choice, a time such as "morning", their name, phone number or email, "done", "I paid"
+- ok, thanks, hmm or "will check" in a chat about joining a class
+"greeting" - only an actual hello (hi, hello, namaste, good morning) that answers nothing and asks nothing. "ok", "ji", "hmm", "thanks" and random letters are not greetings
+"ignore" - needs no answer:
+- business pitches to us, and their follow-ups: marketing, followers, collaboration or partnership offers, promoting their own page or video
+- asking us to follow, like, vote or subscribe
+- a compliment or thank-you about our posts, videos or events, with no question
+- flirting, looking for a date or a girl, sexual or abusive messages
+- only emoji, text with no meaning, or a message clearly meant for someone else
+
+If it could reasonably be about joining a class, answer "course".
+Reply with JSON only: {"intent": "course|greeting|team|ignore", "language": "<language of the latest message, e.g. English, Hinglish, Hindi, Tamil>"}"""
+
+_DM_STAGE_NOTES = {
+    "paid": "This person has PAID for a class, so they are an existing student: anything about their classes or payment "
+            'is "team". Only giving the Gmail or mobile number we asked for, or asking about joining ANOTHER class, is "course".',
+    "qr_pending": "We sent this person a payment QR and they have not paid yet. Anything about paying, including a "
+                  'payment that failed or did not go through, is "course": our assistant handles payments. Only a refund '
+                  'demand, anger or a request to be called is "team".',
+}
+
+
+async def classify_dm_async(text: str, history: Optional[list] = None, stage: str = "") -> tuple:
+    """(intent, language) of an Instagram / Facebook DM. ("course", "") if the model fails: the AI answers as before."""
+    turns = "\n".join(  # the tail of each turn: that is where our question is
+        f"{'Them' if t.get('role') == 'user' else 'Us'}: {str(t.get('content') or '')[-300:]}"
+        for t in (history or [])[-6:]
+    )
+    context = f"{_DM_STAGE_NOTES.get(stage, '')}\nEarlier turns:\n{turns or '(none)'}\n\nLATEST message:\n{text[:1500]}"
+    try:
+        response = await _get_classifier_llm().ainvoke(
+            [SystemMessage(content=_DM_INTENT_PROMPT), HumanMessage(content=context)]
+        )
+        data = json.loads(response.content.strip().strip("`").removeprefix("json"))
+        if data.get("intent") in DM_INTENTS:
+            return data["intent"], str(data.get("language") or "")
+    except Exception as exc:
+        print(f"[intent_classifier] DM intent check failed, treating as a course enquiry: {type(exc).__name__}: {exc}")
+    return "course", ""
+
+
 def _empty_flags() -> Dict[str, Any]:
     """
     Safe fallback for extractor failure.

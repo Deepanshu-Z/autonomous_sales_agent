@@ -25,6 +25,7 @@ from src.services.meta_client import (
 )
 from src.workers.tasks import is_complaint_or_refund
 from src.workers.batching import add_message_to_batch_async
+from src.services.agent_summary import alert_team_async
 # [PRIVATE-DM OFF]
 # from src.state.chat_state import get_user_state_async, save_user_state_async, arm_followup_timer, mark_lead_activity
 # from src.state.chat_history import save_message_async
@@ -47,6 +48,13 @@ async def verify_meta_webhook(request: Request):
 
     print(f"[meta_routes] ❌ Verification failed. Token received: '{token}'")
     return Response(content="Forbidden", status_code=403)
+
+
+async def _alert_complaint_async(channel: str, sender_id: str, username: str, comment_text: str) -> None:
+    """A complaint comment gets no public reply, so tell the team."""
+    user_key = f"fb_{sender_id}" if channel == "facebook" else f"ig_{sender_id}"
+    name = f"@{username}" if channel == "instagram" and username else username  # Facebook gives a name, not a handle
+    await alert_team_async(user_key, "Complaint in a comment (no public reply posted)", comment_text, name)
 
 
 async def _handle_comment_async(
@@ -79,6 +87,8 @@ async def _handle_comment_async(
     if not actions.get("should_reply"):
         reason = actions.get("reason") or actions.get("intent") or "Safety guard"
         print(f"[meta_routes] 🛡️ Comment guardrail: auto-reply suppressed for {comment_id} (@{username}) | Intent: {actions.get('intent')} | Reason: {reason}")
+        if actions.get("intent") == "COMPLAINT":
+            await _alert_complaint_async(channel, sender_id, username, comment_text)
         return
 
     # Saved before the reply goes out, so it is there however quickly they DM.
@@ -208,6 +218,7 @@ async def receive_meta_webhook(request: Request, background_tasks: BackgroundTas
                 # Sentiment guard: do not auto-reply to complaints or refunds
                 if is_complaint_or_refund(text):
                     print(f"[meta_routes] ⚠️ Negative/complaint comment on {post_id} ignored: '{text}'")
+                    background_tasks.add_task(_alert_complaint_async, channel, sender_id, username, text)
                     continue
 
                 # Optional keyword filter (if list is non-empty)

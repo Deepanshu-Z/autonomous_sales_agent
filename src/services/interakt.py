@@ -273,9 +273,9 @@ def send_text_message(phone: str, message: str):
 
 def _ensure_whatsapp_compatible_video_url(url: str) -> str:
     """
-    Guarantees raw video URLs stay strictly under Meta's 16MB WhatsApp file limit (Error 131053).
-    For Cloudinary video URLs, dynamically injects 720p / auto compression / H.264 transcoding
-    if not already transformed.
+    Keeps Cloudinary videos under Meta's 16MB WhatsApp file limit (Error 131053) by injecting
+    720p / auto compression / H.264 transcoding if not already transformed.
+    ponytail: other hosts are sent as they are, so S3/CloudFront videos must be uploaded as H.264 under 16 MB.
     """
     if not url or "res.cloudinary.com" not in url:
         return url

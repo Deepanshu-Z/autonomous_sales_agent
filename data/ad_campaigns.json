@@ -1,7 +1,7 @@
 [
   {
     "course": "yoga",
-    "welcome_video_url": "https://res.cloudinary.com/drqsicr04/video/upload/v1794899864/AQME-nBg5AGObtZf64ndjXyLi87yHM_1YhoUMj7_mjw5_x3WVYirQrcYrdidK5wz8IyreXJYLis5i-FmlwGsHBiF3ZBFcB94sXqoyKY_ufdmbh.mp4",
+    "welcome_video_url": "https://d1z269vjs54alz.cloudfront.net/automation-videos/yoga-welcome.mp4",
     "ad_ids": [
       "120251036038770010"
     ],
@@ -17,7 +17,7 @@
   },
   {
     "course": "kathak",
-    "welcome_video_url": "https://res.cloudinary.com/drqsicr04/video/upload/w_480,q_auto:eco,vc_h264/v1794899902/AQN_Y0x6wP6MOONeuNZ2xlRtlmGkN7A7tYHXFC9PGCDTT7e5HvGssk-PWs99tOK9G8IpdbaHhlAQU_gDy3NoJiXJ_ddnpp2.mp4",
+    "welcome_video_url": "https://d1z269vjs54alz.cloudfront.net/automation-videos/kathak-welcome.mp4",
     "ad_ids": [
       "120248530286600010",
       "120247631445010010",
@@ -49,7 +49,7 @@
   },
   {
     "course": "ladies_dance",
-    "welcome_video_url": "https://res.cloudinary.com/drqsicr04/video/upload/v1794899806/AQOFmS1bb40gdtZ3IKVbAqD3gl4bMQMmuBm9NwN1VLm50MmwycEfOMU55SGwJg8FkCggjV-f7ua0UkOrNLh4fmwlmEGC-tx3Y0ZNnWY_yx5nng.mp4",
+    "welcome_video_url": "https://d1z269vjs54alz.cloudfront.net/automation-videos/ladies-dance-welcome.mp4",
     "ad_ids": [
       "120251036740780010"
     ],

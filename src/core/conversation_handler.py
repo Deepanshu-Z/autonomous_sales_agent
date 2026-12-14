@@ -1036,20 +1036,20 @@ def _ensure_app_website_links(
 
 
 def _remove_native_media_url_lines(text: str, media_urls: Optional[list[str]] = None) -> str:
-    """Remove raw media URLs (Cloudinary / MP4 files) from text delivered as native attachments."""
+    """Remove raw media URLs (MP4 files, any host) from text delivered as native attachments."""
     if not text:
         return text
     urls = [str(url).strip() for url in (media_urls or []) if str(url).strip()]
 
     lines = []
     for line in text.splitlines():
-        has_media_url = any(u in line for u in urls) or ("res.cloudinary.com" in line and ".mp4" in line)
+        has_media_url = any(u in line for u in urls) or ".mp4" in line
         if has_media_url:
             for u in urls:
                 pattern = rf"(?:(?:here|yahan|watch)?\s*[:\-–]?\s*)?{re.escape(u)}[.,]?"
                 line = re.sub(pattern, "", line, flags=re.IGNORECASE)
-            cloudinary_pattern = r"(?:(?:here|yahan|watch)?\s*[:\-–]?\s*)?https?://res\.cloudinary\.com/[^\s)]+\.mp4[.,]?"
-            line = re.sub(cloudinary_pattern, "", line, flags=re.IGNORECASE)
+            mp4_pattern = r"(?:(?:here|yahan|watch)?\s*[:\-–]?\s*)?https?://[^\s)]+\.mp4[.,]?"
+            line = re.sub(mp4_pattern, "", line, flags=re.IGNORECASE)
 
             cleaned_line = line.strip()
             if re.match(r"^[\s•\-*]*(?:live\s+class\s+(?:practice\s+)?video)?[\s:\-–]*$", cleaned_line, re.IGNORECASE):

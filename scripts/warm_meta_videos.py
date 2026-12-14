@@ -1,4 +1,4 @@
-"""Preload every Cloudinary video in data/ to Meta (Instagram + Facebook) and cache the attachment ids in Redis,
+"""Preload every video in data/ to Meta (Instagram + Facebook) and cache the attachment ids in Redis,
 so no customer waits 10-25 s for the first send of a video. Safe to re-run: cached videos are skipped.
 Run it on the server after each deploy and whenever a video URL changes:
     python scripts/warm_meta_videos.py            # upload + cache (uses the .env Meta tokens and Redis)
@@ -19,9 +19,9 @@ from src.services.meta_client import upload_attachment_async
 
 
 def video_urls(node):
-    """Every Cloudinary .mp4 URL inside a parsed JSON value."""
+    """Every .mp4 URL inside a parsed JSON value."""
     if isinstance(node, str):
-        if node.startswith("https://res.cloudinary.com/") and node.split("?")[0].endswith(".mp4"):
+        if node.startswith("https://") and node.split("?")[0].endswith(".mp4"):
             yield node
     elif isinstance(node, dict):
         for v in node.values():

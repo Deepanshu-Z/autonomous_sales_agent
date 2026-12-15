@@ -1820,7 +1820,7 @@ async def dispatch_payment_qr_async(
 
     display_amount = f"₹{final_amount:.2f}" if (isinstance(final_amount, float) and final_amount < 1) else f"₹{int(final_amount):,}"
 
-    from src.services.razorpay_service import create_dynamic_qr_code_async, RazorpayServiceError
+    from src.services.razorpay_service import create_dynamic_qr_code_async, fetch_qr_code_async, RazorpayServiceError
 
     timing_val = state.get("timing") or state.get("selected_timing")
     teacher_val = state.get("selected_teacher") or state.get("teacher")
@@ -1830,8 +1830,18 @@ async def dispatch_payment_qr_async(
 
     close_by = int(time.time()) + 24 * 60 * 60  # Unix timestamp
     if reuse:
+        # Razorpay closes a QR sooner than the time we asked for (2 h, not 24 h), so our saved time cannot be trusted:
+        # ask Razorpay. A closed QR is never sent again, and any doubt means a fresh one is made below.
+        try:
+            live = await fetch_qr_code_async(state["last_qr_id"])
+            live_close_by = int(live.get("close_by") or 0)
+            reuse = live.get("status") == "active" and time.time() < live_close_by - QR_REUSE_MARGIN_SEC
+        except Exception as exc:
+            logger.warning(f"[QR Dispatch] Could not check QR {state['last_qr_id']} ({exc}): making a fresh one")
+            reuse = False
+    if reuse:
         qr_data = {"id": state["last_qr_id"], "image_url": state["last_qr_url"]}
-        close_by = int(state["last_qr_close_by"])
+        close_by = live_close_by
     else:
         try:
             qr_data = await create_dynamic_qr_code_async(
@@ -1853,6 +1863,7 @@ async def dispatch_payment_qr_async(
         except Exception as exc:
             logger.error(f"[conversation_handler] Unexpected error generating QR: {exc}")
             return None
+        close_by = int(qr_data.get("close_by") or close_by)  # when Razorpay will really close it, not what we asked
 
     trust_cfg = ((kb_loader.get_global_rules() or {}).get("organization") or {}).get("trust_proof") or {}
     if trust_cfg.get("send_with_first_qr") and not state.get("trust_card_sent_at"):

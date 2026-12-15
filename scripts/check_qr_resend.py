@@ -49,12 +49,23 @@ assert qr_decision({**legacy, "last_qr_package": "1 Month"}, OK, ev) == "send"
 
 # ── 2. The dispatcher (Razorpay + WhatsApp stubbed) ───────────────────────────
 created, images = [], []
+LIVE = {}  # what Razorpay says about each QR: {"status", "close_by"}; REACHABLE=False = Razorpay cannot be asked
+REACHABLE = True
+REAL_LIFETIME = 2 * 60 * 60  # Razorpay really closes a QR after 2 h, whatever close_by the bot asks for (24 h)
 
 
 async def fake_create(**kw):
     created.append(kw)
-    return {"id": f"qr_{len(created)}", "image_url": f"https://rzp.io/rzp/img{len(created)}",
+    qr_id, close_by = f"qr_{len(created)}", int(time.time()) + REAL_LIFETIME
+    LIVE[qr_id] = {"status": "active", "close_by": close_by}
+    return {"id": qr_id, "image_url": f"https://rzp.io/rzp/img{len(created)}", "close_by": close_by,
             "raw": {"created_at": 1_800_000_000 + len(created)}}  # Razorpay: Unix seconds
+
+
+async def fake_fetch(qr_id):
+    if not REACHABLE:
+        raise Exception("Razorpay unreachable")
+    return LIVE[qr_id]
 
 
 async def fake_image(phone, url, caption=None):
@@ -71,6 +82,7 @@ import src.services.qr_lead_summary as qr_summary
 import src.services.razorpay_service as rzp
 
 rzp.create_dynamic_qr_code_async = fake_create
+rzp.fetch_qr_code_async = fake_fetch
 interakt.send_image_message_async = fake_image
 ch.send_text_message_async = fake_text
 qr_summary.schedule_qr_lead_summary = lambda phone, state: None
@@ -89,6 +101,24 @@ st["last_qr_close_by"] = time.time() + 60                              # about t
 assert dispatch(st, force_resend=True) and len(created) == 2
 st["package"] = st["selected_duration"] = "1 Month"                    # changed package: new QR without being asked
 assert asyncio.run(ch.dispatch_payment_qr_async("919999900001", st, "kathak", "1 Month")) and len(created) == 3
+
+# A closed QR is never sent again: Razorpay closes QRs after 2 h while the bot asked for (and saved) 24 h
+st = dict(STATE)
+dispatch(st)
+assert st["last_qr_close_by"] == LIVE[st["last_qr_id"]]["close_by"]       # the saved time is Razorpay's real one
+st["last_qr_close_by"] = int(time.time()) + 24 * 60 * 60                  # a stale saved time, as before this fix
+for dead in ({"status": "closed", "close_by": int(time.time()) - 3600}, {"status": "closed", "close_by": 0},
+             {"status": "active", "close_by": int(time.time()) - 60}):    # closed / no closing time / active but past it
+    LIVE[st["last_qr_id"]] = dead
+    n, shown = len(created), len(images)
+    assert dispatch(st, force_resend=True) and len(created) == n + 1 and images[-1] != images[shown - 1], dead
+    st["last_qr_close_by"] = int(time.time()) + 24 * 60 * 60
+st = dict(STATE)
+dispatch(st)
+REACHABLE = False                                                         # Razorpay cannot be asked: safe side, a fresh QR
+n = len(created)
+assert dispatch(st, force_resend=True) and len(created) == n + 1
+REACHABLE = True
 
 # ── 3. qr_generated_at = Razorpay's creation time of the latest QR ───────────
 iso = lambda n: datetime.fromtimestamp(1_800_000_000 + n, timezone.utc).isoformat()

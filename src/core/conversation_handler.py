@@ -458,6 +458,14 @@ async def handle_incoming_message(
                     session_state.update(new_state)
 
             if staging_successful:
+                # Message 1 = the confirmation (no links, no sign-in steps); message 2 = how to join, at the batch's
+                # own start time. Other languages: the English text is translated by _in_customer_language.
+                # No links go out here, so mark the one-time automatic link delivery as used (else the next reply
+                # carries them); an explicit link request still gets them.
+                new_state["app_links_sent"] = True
+                from src.core.pricing_engine import _parse_time_point
+                start = _parse_time_point(str(timing_val or ""))
+                start_lbl = f"{start[0]}:{start[1]:02d} {start[2]}" if start else None
                 if is_hindi:
                     reply_text = (
                         f"🎉 *आपका अकाउंट ऐप से सफलतापूर्वक लिंक हो गया है!* 🎉\n\n"
@@ -465,16 +473,14 @@ async def handle_incoming_message(
                         f"📋 *आपके बैच का विवरण:*\n"
                         f"• *कोर्स:* {course_display_name} ({pkg_val})\n"
                         f"• *बैच टाइमिंग:* {timing_val or 'As per app schedule'}\n"
-                        f"• *टीचर:* {teacher_val or 'Assigned Instructor'}\n\n"
-                        f"🚀 *लाइव क्लास शुरू करने के स्टेप्स:*\n"
-                        f"1. *Sensationz ऐप डाउनलोड करें:*\n"
-                        f"   📱 Android: https://play.google.com/store/apps/details?id=com.sensationz.sensationz.dev\n"
-                        f"   🍎 iOS: https://apps.apple.com/us/app/sensationz/id6761418351\n"
-                        f"2. ऐप खोलें और **'Continue with Google'** पर टैप करके **{user_email}** से साइन इन करें।\n"
-                        f"3. आपका बैच सीधे \"My Courses\" सेक्शन में एक्टिव मिलेगा।\n\n"
-                        f"क्लास में मिलते हैं! 🙏✨"
+                        f"• *टीचर:* {teacher_val or 'Assigned Instructor'}"
                     )
-                    followup_text = "क्या आपको ऐप डाउनलोड करने या लॉगिन करने में कोई सहायता चाहिए? 😊"
+                    at = f"ठीक *{start_lbl}* पर" if start_lbl else "आपके बैच के समय पर"
+                    followup_text = (
+                        f"Sensationz ऐप खोलकर *My Courses* में जाएं। वहाँ {at} आपको *Join Now* बटन दिखाई देगा। "
+                        f"उसी बटन पर टैप करते ही क्लास का लिंक अपने आप खुल जाएगा।\n\n"
+                        f"क्लास से पहले अपने फ़ोन में *Google Meet* ऐप को ज़रूर अपडेट कर लें, ताकि क्लास बिना किसी दिक्कत के खुले। 🙏"
+                    )
                 elif is_hinglish:
                     reply_text = (
                         f"🎉 *Aapka Account Successfully Link Ho Gaya Hai!* 🎉\n\n"
@@ -482,16 +488,14 @@ async def handle_incoming_message(
                         f"📋 *Aapke Batch Ki Details:*\n"
                         f"• *Course:* {course_display_name} ({pkg_val})\n"
                         f"• *Batch Timing:* {timing_val or 'As per app schedule'}\n"
-                        f"• *Assigned Teacher:* {teacher_val or 'Assigned Instructor'}\n\n"
-                        f"🚀 *Live Class Access Karne Ke Steps:*\n"
-                        f"1. *Sensationz App Download Karein:*\n"
-                        f"   📱 Android: https://play.google.com/store/apps/details?id=com.sensationz.sensationz.dev\n"
-                        f"   🍎 iOS: https://apps.apple.com/us/app/sensationz/id6761418351\n"
-                        f"2. App open karein aur **'Continue with Google'** par tap karke **{user_email}** se sign in karein.\n"
-                        f"3. Aapka batch sidhe \"My Courses\" section mein active milega.\n\n"
-                        f"Class mein milte hain! 🙏✨"
+                        f"• *Assigned Teacher:* {teacher_val or 'Assigned Instructor'}"
                     )
-                    followup_text = "Kya aapko app download karne ya login karne mein koi help chahiye? 😊"
+                    at = f"theek *{start_lbl}* par" if start_lbl else "aapke batch ke time par"
+                    followup_text = (
+                        f"Sensationz app open karke *My Courses* mein jaayein. Wahan {at} aapko *Join Now* button dikhai dega. "
+                        f"Usi button par tap karte hi class ka link apne aap khul jayega.\n\n"
+                        f"Class se pehle apne phone mein *Google Meet* app ko update zaroor kar lein, taaki class bina kisi dikkat ke khule. 🙏"
+                    )
                 else:
                     reply_text = (
                         f"🎉 *Your Account is Successfully Linked!* 🎉\n\n"
@@ -499,16 +503,14 @@ async def handle_incoming_message(
                         f"📋 *Your Enrolled Batch Details:*\n"
                         f"• *Course:* {course_display_name} ({pkg_val})\n"
                         f"• *Batch Timing:* {timing_val or 'As per app schedule'}\n"
-                        f"• *Assigned Teacher:* {teacher_val or 'Assigned Instructor'}\n\n"
-                        f"🚀 *Next Steps to Access Your Classes:*\n"
-                        f"1. *Download the Sensationz App:*\n"
-                        f"   📱 Android: https://play.google.com/store/apps/details?id=com.sensationz.sensationz.dev\n"
-                        f"   🍎 iOS: https://apps.apple.com/us/app/sensationz/id6761418351\n"
-                        f"2. Open the app, tap **'Continue with Google'**, and select **{user_email}**.\n"
-                        f"3. Your enrolled course and live sessions are ready under \"My Courses\"!\n\n"
-                        f"We look forward to seeing you in class! 🙏✨"
+                        f"• *Assigned Teacher:* {teacher_val or 'Assigned Instructor'}"
                     )
-                    followup_text = "Would you like any assistance downloading the app or logging in? 😊"
+                    at = f"at exactly *{start_lbl}*" if start_lbl else "at your batch time"
+                    followup_text = (
+                        f"Open the Sensationz app and go to *My Courses*. There, {at}, you will see a *Join Now* button. "
+                        f"The class link opens automatically as soon as you tap it.\n\n"
+                        f"Before class, please make sure the *Google Meet* app on your phone is updated, so the class opens without any trouble. 🙏"
+                    )
             else:
                 if is_hindi:
                     reply_text = (

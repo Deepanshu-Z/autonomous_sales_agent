@@ -269,6 +269,23 @@ assert staged[0]["source"] == "whatsapp", staged
 assert not meta_ledger and attached == [(WA, "rahul.sharma@gmail.com")], (meta_ledger, attached)
 assert "contact_phone" not in state or not state["contact_phone"]
 
+# The confirmation is two messages: batch details (no links, no sign-in steps), then how to join at the batch's start time.
+async def _language_unclear(text, state=None, history=None):  # an email says nothing about language: the client keeps their own
+    return {**intent_classifier._empty_flags(), "language_unclear": True}
+
+
+intent_classifier.extract_intent_and_state_changes = _language_unclear
+for lang, joined, fallback in (("English", "Join Now", "at your batch time"), ("Hinglish", "dikhai dega", "aapke batch ke time par"),
+                               ("Hindi", "दिखाई देगा", "आपके बैच के समय पर")):
+    for timing, shown in (("5:00 AM to 6:00 AM", "*5:00 AM*"), ("1:00 PM to 2:00 PM", "*1:00 PM*"), (None, fallback)):
+        fresh()
+        out = asyncio.run(conversation_handler.handle_incoming_message(
+            "rahul.sharma@gmail.com", {**paid(WA), "language": lang, "timing": timing, "selected_timing": timing}, [], "yoga"))
+        assert "rahul.sharma@gmail.com" in out["reply"] and "http" not in out["reply"] and "Continue with Google" not in out["reply"], out["reply"]
+        assert all(w in out["followup"] for w in ("Join Now", "Google Meet", joined, shown)), (lang, timing, out["followup"])
+        assert out["new_state"]["app_links_sent"] is True  # the next reply must not tack the app links on
+intent_classifier.extract_intent_and_state_changes = _no_llm
+
 # Reconciler: a paid Meta client without a number is skipped; with one it is recorded under that number.
 rows = []
 payment_ledger.record_payment_async = lambda row: _async_true(rows.append(row))

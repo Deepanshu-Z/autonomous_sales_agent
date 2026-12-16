@@ -88,7 +88,7 @@ def is_one_on_one_request(text: str) -> bool:
 
 
 # ── Instagram / Facebook DMs: only course enquiries get a sales reply (WhatsApp never calls this) ────
-DM_INTENTS = ("course", "greeting", "team", "ignore")
+DM_INTENTS = ("course", "greeting", "team", "hr", "ignore")
 
 _DM_INTENT_PROMPT = """You sort Instagram / Facebook messages sent to Sensationz, which sells live online classes (yoga, kathak, dance, Zumba, guitar, keyboard, music, drawing, acting, spoken English, face yoga) and runs events such as Kathak Utsav.
 
@@ -97,11 +97,15 @@ Judge the LATEST message by its meaning, in any language, script or spelling. Th
 First: asking us to stop messaging, or saying they are not interested, is always "course", because our assistant records the opt-out.
 Otherwise pick the first that fits:
 
+"hr" - the person asks us for work, or says they want to teach or train here, not to learn:
+- asks about a job, vacancy, internship, hiring or teaching opportunity at Sensationz, sends or offers a CV, or says they want to teach, train or work with us
+- a staff-only matter: salary, resignation, experience letter, or asks for the HR contact
+It is NOT "hr" when they only say what they do or know: their job, workplace or profession (nurse, teacher, instructor, "I work in a shop"), that they have no job, when they are free, or that they already know the subject. That is an answer or a reason, so "course" (or "ignore"). Also not "hr": a job or interview named as the reason to learn, a government-job or salary question about what a course leads to, "how much pay" about our fees, or who teaches our classes. Wanting to LEARN is never "hr". If unsure, never "hr".
+
 "team" - a person on our team must handle it:
 - says they are already our student, or joined, renewed or extended earlier
 - an existing student about their classes or account: class link, recordings, photos, certificate, batch change, missed class, classes not showing
 - anything about our events or competitions such as Kathak Utsav: taking part, tickets, results, photos
-- says they want to teach for us rather than learn, or wants a job or internship
 - a complaint, anger, a refund demand, or money taken with nothing received
 - asks to be called or to talk to a person, or asks for our phone number
 "course" - anything about joining our classes, or about Sensationz itself:
@@ -119,7 +123,7 @@ Otherwise pick the first that fits:
 - only emoji, text with no meaning, or a message clearly meant for someone else
 
 If it could reasonably be about joining a class, answer "course".
-Reply with JSON only: {"intent": "course|greeting|team|ignore", "language": "<language of the latest message, e.g. English, Hinglish, Hindi, Tamil>"}"""
+Reply with JSON only: {"intent": "course|greeting|team|hr|ignore", "language": "<language of the latest message, e.g. English, Hinglish, Hindi, Tamil>"}"""
 
 _DM_STAGE_NOTES = {
     "paid": "This person has PAID for a class, so they are an existing student: anything about their classes or payment "
@@ -182,6 +186,7 @@ def _empty_flags() -> Dict[str, Any]:
         "preferred_start_date": None,
         "wants_stop_messaging": False,
         "wants_one_on_one": False,
+        "wants_hr": False,
         "customer_intent": "QUESTION",
         "question_summary": None,
         "detected_language": "English",
@@ -346,6 +351,10 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
 9b. "wants_phone_call":
    - boolean: true ONLY if customer explicitly wants to connect on a phone call, speak over the phone, asks for phone numbers to call, or asks someone to call them on phone (e.g. "call pe baat karni hai", "can we talk on call?", "give phone number", "call me", "phone number do", "call pe samjha do", "phone support", "contact number", "call karo", "phone karo", "talk on phone"). Otherwise false.
 
+9c. "wants_hr":
+   - boolean: true ONLY if the LATEST message is the person wanting to WORK for Sensationz or needing our HR: a job, vacancy, internship or hiring question, sending or offering a CV/resume, wanting to teach, train or be an instructor at Sensationz, a staff-only matter (salary, resignation, experience letter), or asking for the HR contact. Judge by meaning in any language. E.g. "I want to teach at your academy", "any vacancy for yoga teachers?", "main sikhana chahti hun" (I want to teach), "kya aap teachers hire karte hain?", "teaching opportunities?".
+   - NEGATIVE GUARD: wanting to LEARN is never HR. Only saying what they do or know is NOT HR: their job, workplace or profession ("I'm a nurse", "I work in a shop", "I am a yoga instructor myself"), having no job, when they are free. Also NOT HR: questions about our teachers (who teaches, qualifications, experience, changing teacher), teacher-training or job-oriented courses, placement, a government-job or salary question about what a course leads to, "how much pay" about our fees, or a job/interview named only as the reason for learning or as why they are busy ("evening batch, I work in a company", "spoken English for interviews"). If unsure, false.
+
 10. "is_coupon_requested":
    - boolean: true if customer explicitly asks to receive, see, or apply their coupon code ("coupon code bhejo", "code kya hai", "discount code", "coupon do", "where is my coupon").
 
@@ -500,6 +509,7 @@ RESPOND ONLY WITH STRICT JSON matching this schema:
   "requests_qr": boolean,
   "requests_human_agent": boolean,
   "wants_phone_call": boolean,
+  "wants_hr": boolean,
   "is_coupon_requested": boolean,
   "is_disinterested": boolean,
   "is_complaint_or_refund": boolean,
@@ -541,6 +551,7 @@ Rules:
 - Detect the language and script actually used. ASCII Hindi/Hinglish is Latin-script Hinglish; do not call it Devanagari.
 - time_is_reference_only is true when the LATEST message mentions a class time only to point at the teacher, class or video it asks about ("experience of the madam who takes the 7 pm class"); false when the customer chooses or wants that time, or if unsure.
 - wants_trust_proof is true when the customer doubts whether Sensationz is genuine/registered or asks for proof (GST number, registration, reviews, ratings, social media). A calm doubt is NOT is_complaint_or_refund; anger, refund demands and threats are.
+- wants_hr is true ONLY when the latest message is the person wanting to WORK for Sensationz or needing our HR (job, vacancy, internship, CV, wanting to teach or train here, e.g. "main sikhana chahti hun", "do you hire teachers?", "teaching opportunities?", salary/resignation/experience letter, asking for the HR contact). Wanting to LEARN is never HR. Only saying what they do or know (their job, workplace or profession, having no job, when they are free, "I am an instructor myself") is false, as are questions about our teachers, teacher-training or job-oriented courses, placement, a government-job or salary question about what a course leads to, "how much pay" about our fees, and a job/interview named only as the reason for learning or as why they are busy. If unsure, false.
 - wants_schedule_change is true when the LATEST message wants or insists on a class time / teacher / days / start date different from the batch they already have, or says it does not suit them, including transcript-dependent follow-ups ("you said yes", "you told me that time"); false for questions about their own class, plain acknowledgements, and simply attending or starting their existing batch ("from today").
 - Words like ok, yes, sir, mam, plz, pls, thanks do not make a message Hinglish; judge the whole message. language_unclear is true for acknowledgements, numbers/times, names, emails, single words, emojis (keep the earlier language); false when there are enough real words or an explicit language request.
 - Set question_summary only for QUESTION. Set conversation_summary to a short factual summary or null.
@@ -569,6 +580,7 @@ Return exactly this schema, using null for unknown strings and false for unknown
   "requests_qr": boolean,
   "requests_human_agent": boolean,
   "wants_phone_call": boolean,
+  "wants_hr": boolean,
   "is_coupon_requested": boolean,
   "is_disinterested": boolean,
   "is_complaint_or_refund": boolean,
@@ -699,7 +711,7 @@ async def extract_intent_and_state_changes(
         for bool_key in [
             "wants_trial", "wants_demo_video", "wants_app_link", "requests_qr",
             "requests_human_agent", "wants_phone_call", "is_coupon_requested", "is_disinterested",
-            "is_complaint_or_refund", "is_out_of_scope", "wants_stop_messaging", "wants_resend_video", "claims_payment_or_enrollment",
+            "is_complaint_or_refund", "is_out_of_scope", "wants_hr", "wants_stop_messaging", "wants_resend_video", "claims_payment_or_enrollment",
             "cannot_access_classes", "wants_demo", "wants_app_guide", "wants_app_video_guide",
             "wants_trial_guide", "wants_trial_video_guide", "numbers_not_timing", "time_is_reference_only", "language_unclear", "wants_trust_proof", "wants_schedule_change",
         ]:
@@ -708,6 +720,9 @@ async def extract_intent_and_state_changes(
                 clean[bool_key] = val.lower() in ("true", "1", "yes")
             else:
                 clean[bool_key] = bool(val)
+
+        if clean["wants_hr"]:  # the HR number goes out only when a second, differently-scoped check agrees: a real enquiry is never sent to HR on one model's say-so
+            clean["wants_hr"] = (await classify_dm_async(text, history))[0] == "hr"
 
         clean["wants_app_guide"] = bool(clean.get("wants_app_guide") or data.get("wants_app_video_guide"))
         clean["wants_app_video_guide"] = clean["wants_app_guide"]
@@ -1988,6 +2003,7 @@ def apply_extraction_to_state(state: Dict[str, Any], flags: Dict[str, Any]) -> D
         "preferred_start_date": flags.get("preferred_start_date"),
         "wants_stop_messaging": flags.get("wants_stop_messaging", False),
         "wants_one_on_one": flags.get("wants_one_on_one", False),
+        "wants_hr": flags.get("wants_hr", False),
         "cannot_access_classes": flags.get("cannot_access_classes", False),
         "paid_change_requested": flags.get("paid_change_requested", False),
         "unoffered_type": flags.get("unoffered_type"),

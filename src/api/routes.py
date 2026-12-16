@@ -5,6 +5,9 @@ routes.py — FastAPI route definitions for WhatsApp Webhook and Admin endpoints
 import os
 import time
 import json
+import base64
+import hashlib
+import hmac
 import asyncio
 import httpx
 from fastapi import APIRouter, Request, Response
@@ -429,6 +432,57 @@ async def receive_razorpay_webhook(request: Request):
             status_code=500,
             media_type="application/json",
         )
+
+
+@router.post("/phonepe/webhook")
+async def receive_phonepe_webhook(request: Request):
+    """
+    PhonePe webhook TEST receiver: logs everything PhonePe sends (console + phonepe_webhook.log) and
+    always answers 200. Auth: PhonePe sends Authorization = SHA256("user:pass") for the SHA webhook type;
+    the docs don't say hex or base64, so both are tried and the log says which matched.
+    ponytail: discovery only, never rejects and fulfils nothing. Once the real format is known,
+    reject on MISMATCH and hand COMPLETED orders to the payment fulfilment.
+    """
+    raw = await request.body()
+    headers = dict(request.headers)
+
+    user, pwd = os.getenv("PHONEPE_WEBHOOK_USER", ""), os.getenv("PHONEPE_WEBHOOK_PASS", "")
+    auth = "unchecked (PHONEPE_WEBHOOK_USER/PASS not set)"
+    if user and pwd:
+        digest = hashlib.sha256(f"{user}:{pwd}".encode()).digest()
+        got = (headers.get("authorization") or "").split(" ")[-1]
+        if hmac.compare_digest(got.lower(), digest.hex()):
+            auth = "MATCH (hex)"
+        elif hmac.compare_digest(got, base64.b64encode(digest).decode()):
+            auth = "MATCH (base64)"
+        else:
+            auth = "MISMATCH"
+
+    try:
+        body = json.loads(raw)
+    except Exception:
+        body = None
+    body = body if isinstance(body, dict) else {}
+    p = body.get("payload") or {}
+    pay = (p.get("paymentDetails") or [{}])[0]
+    udf = {k: v for k, v in (p.get("metaInfo") or {}).items() if v}
+    print(
+        f"[phonepe_webhook] event={body.get('event')} state={p.get('state')} "
+        f"merchantOrderId={p.get('merchantOrderId')} orderId={p.get('orderId')} "
+        f"amount_inr={(p.get('amount') or 0) / 100} mode={pay.get('paymentMode')} "
+        f"txn={pay.get('transactionId')} err={pay.get('errorCode')}/{pay.get('detailedErrorCode')} "
+        f"udf={udf} auth={auth}"
+    )
+    record = {
+        "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "client": request.client.host if request.client else None,
+        "auth": auth,
+        "headers": headers,
+        "body": raw.decode("utf-8", "replace"),
+    }
+    with open(os.path.join(os.path.dirname(__file__), "..", "..", "phonepe_webhook.log"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return {"status": "ok"}
 
 
 @router.post("/test-razorpay-webhook")

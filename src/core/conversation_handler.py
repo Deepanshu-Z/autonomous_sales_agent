@@ -70,7 +70,7 @@ from src.state.chat_state import (
 from src.state.payment_status import is_payment_verified
 from src.core.helpers.contact_phone import (
     channel_of, is_meta_user_key, parse_mobile_number, looks_like_number_attempt,
-    ask_missing_details, noted, retype_number_reply, offer_number_thanks, ASK_NUMBER_ID,
+    ask_missing_details, noted, retype_number_reply, offer_number_thanks, ASK_NUMBER_ID, _kind,
 )
 
 QR_REUSE_MARGIN_SEC = 600  # a QR closing within 10 min is not re-sent: a fresh one is made instead
@@ -663,6 +663,10 @@ async def handle_incoming_message(
             "new_state": new_state,
         }
 
+    # ── Job / teaching / HR matter: no reply LLM; the caller sends the HR number ──
+    if flags.get("wants_hr"):
+        return {"reply": "", "followup": None, "buttons": [], "new_state": new_state}
+
     # ── Fast-Path Guardrail (Pillar 2): Intercept Pure Out-of-Scope Queries ───
     is_oos = bool(
         flags.get("is_out_of_scope")
@@ -1206,6 +1210,30 @@ def _one_on_one_support_reply(language: Optional[str]) -> str:
                 f"You can reach them here:\n{contacts}")
     return ("1-on-1 (personal) sessions ke liye hamari Customer Support team aapki directly help karegi. 😊 "
             f"Aap inse connect kar sakte hain:\n{contacts}")
+
+
+HR_PHONE = os.getenv("HR_PHONE", "").strip() or "+91 96256 20061"
+HR_CONTACT_COOLDOWN_SEC = 3600  # the HR number goes out once an hour, not on every message
+_HR_REPLY = {
+    "english": "For jobs, teaching opportunities or any HR matter, please contact our HR team directly: {} 🙏",
+    "hinglish": "Job, teaching opportunity ya kisi bhi HR matter ke liye aap hamari HR team se directly contact karein: {} 🙏",
+    "hindi": "नौकरी, पढ़ाने के अवसर या किसी भी HR मामले के लिए कृपया हमारी HR टीम से सीधे संपर्क करें: {} 🙏",
+}
+
+
+async def send_hr_contact_async(phone: str, state: dict, language: Optional[str], start_time: Optional[float] = None) -> bool:
+    """A job / teaching / HR matter gets the HR number (no sales reply, no sales follow-ups), at most once per
+    cooldown. True if sent. Updates `state` in place: the caller saves it."""
+    state["next_followup_due_at"] = None
+    if time.time() - float(state.get("hr_contact_sent_at") or 0) < HR_CONTACT_COOLDOWN_SEC:
+        return False
+    reply = _format_for_whatsapp(await _in_customer_language(_HR_REPLY[_kind(language)].format(HR_PHONE), language))
+    await send_text_message_async(phone, reply)
+    asyncio.create_task(save_message_async(phone, "assistant", reply,
+                                           response_time_sec=round(time.time() - start_time, 2) if start_time else None))
+    asyncio.create_task(log_message_async(phone, "ai", reply))
+    state["hr_contact_sent_at"] = int(time.time())
+    return True
 
 
 def build_payment_not_received_reply(language: Optional[str]) -> str:
@@ -2113,6 +2141,12 @@ async def _handle_conversation_turn_unlocked(
         if is_meta_user_key(phone):  # nothing else tells the team about an Instagram / Facebook chat
             await alert_team_async(phone, "Asked for 1-on-1 classes (got the support numbers, AI stopped)", text)
         return {"status": "one_on_one_support", "reply": reply}
+
+    # ── Job / teaching / HR matter: the HR number, once; not escalated, so a real enquiry misread as HR is never muted ──
+    if last_turn.get("wants_hr"):
+        await send_hr_contact_async(phone, new_state, new_state.get("language") or last_turn.get("detected_language"), start_time)
+        await save_user_state_async(phone, new_state)
+        return {"status": "hr_contact", "reply": ""}
 
     # Check for Human Agent Escalation (Chat handoff to CRM sales agent)
     # Note: Customer Support Executives handle phone calls directly; phone requests do not trigger chat handoff.

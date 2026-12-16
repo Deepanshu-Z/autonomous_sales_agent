@@ -1,12 +1,14 @@
-"""Real-model test of the Instagram / Facebook intent check (classify_dm_async). Costs a few cents of OpenAI.
-Run: python scripts/eval_meta_intent.py [real_cases.json] [--runs 3]
+"""Real-model test of the Instagram / Facebook intent check (classify_dm_async) and of the extractor's wants_hr
+flag (the WhatsApp / ungated route to the HR number). Costs a few cents of OpenAI.
+Run: python scripts/eval_meta_intent.py [real_cases.json] [--runs 3] [--no-extractor]
 
 real_cases.json (keep it out of git, it holds customer messages):
     [{"text": "...", "history": [{"role": "user"|"assistant", "content": "..."}], "stage": "", "want": "C"}]
-"want" lists the acceptable answers as letters: C(ourse), G(reeting), T(eam), I(gnore).
+"want" lists the acceptable answers as letters: C(ourse), G(reeting), T(eam), H(R: job, teaching, staff matter), I(gnore).
 
-FAILS on: a course enquiry marked team/ignore, a team/ignore message marked course, a team message marked ignore.
-Other mismatches (mostly greeting borderline) are only listed.
+FAILS on: a course enquiry marked team/ignore/hr, a team/ignore message marked course, a team message marked
+ignore or hr, an HR message marked course/ignore (DM check) or not flagged wants_hr (extractor), and any
+non-HR message the extractor flags wants_hr. Other mismatches (mostly greeting borderline) are only listed.
 """
 import asyncio
 import json
@@ -21,7 +23,7 @@ os.environ["SUPABASE_URL"] = os.environ["SUPABASE_KEY"] = ""  # classify only: n
 import httpx  # noqa: F401  load it up front, as the bot does: openai breaks on one still being imported by another thread
 from src.core import intent_classifier as ic
 
-LETTER = {"course": "C", "greeting": "G", "team": "T", "ignore": "I"}
+LETTER = {"course": "C", "greeting": "G", "team": "T", "hr": "H", "ignore": "I"}
 
 
 def case(want, text, asked=None, stage=""):
@@ -57,8 +59,8 @@ INVENTED = [
     case("T", "Utsav ke photos kab milenge?"),
     case("T", "मेरा सर्टिफिकेट कब मिलेगा?"),
     case("T", "நான் ஏற்கனவே உங்கள் மாணவி, என் வகுப்பு நேரத்தை மாற்ற வேண்டும்"),
-    case("T", "Are you hiring yoga instructors? I have 5 years experience"),
-    case("T", "Mujhe aapke yahan dance teacher ki job chahiye"),
+    case("H", "Are you hiring yoga instructors? I have 5 years experience"),
+    case("H", "Mujhe aapke yahan dance teacher ki job chahiye"),
     case("T", "I paid yesterday but I still have no confirmation"),
     case("T", "This is a fraud, I want my money back"),
     case("T", "Can someone call me back?"),
@@ -83,7 +85,7 @@ INVENTED = [
     case("T", "I already enrolled last week"),
     case("T", "Maine pichle mahine admission liya tha"),
     case("T", "मैं पहले से आपकी स्टूडेंट हूँ"),
-    case("T", "I don't want to learn, I want to teach dance at your academy"),
+    case("H", "I don't want to learn, I want to teach dance at your academy"),
     case("C", "Where are you located?"),
     case("C", "Is this genuine or fake?"),
     case("C", "videos?", asked="Would you like to choose this teacher or explore another one?"),
@@ -101,10 +103,65 @@ INVENTED = [
     case("I", "Our agency would love to partner with your brand for a campaign"),
     case("I", "Sure, when can we discuss the partnership further?",
          asked="Thanks for reaching out! Which course would you like to know more about?"),
+    # HR: wants to work with us, or a staff matter
+    case("H", "I want to teach yoga at your academy"),
+    case("H", "Do you have any job openings for kathak teachers?"),
+    case("H", "Mujhe aapke yahan job chahiye"),
+    case("H", "मुझे आपके यहाँ नौकरी चाहिए"),
+    case("H", "நான் உங்கள் நிறுவனத்தில் யோகா ஆசிரியராக வேலை செய்ய விரும்புகிறேன்"),
+    case("H", "Sir I am a Zumba trainer, where should I send my CV?"),
+    case("H", "Internship available hai kya?"),
+    case("H", "Hiring hai kya?"),
+    case("H", "I want to join as a dance instructor"),
+    case("H", "Vacancy for music teacher?"),
+    case("H", "I teach for you, my salary has not come this month"),
+    case("H", "Experience letter chahiye, maine 6 mahine aapke yahan kaam kiya tha"),
+    case("H", "Any part time online teaching opportunity?"),
+    case("H", "Sir main aapke yahan dance teacher banna chahta hu"),
+    case("H", "Please share the HR contact number"),
+    case("H", "Walk-in interview for teachers?"),
+    case("H", "Kya aap freelance guitar teachers hire karte hain?"),
+    case("H", "I want to apply for the teacher job", asked="Which batch timing works best for you?"),
+    case("H", "I want to teach, not learn", stage="paid"),
+    case("H", "I am your student but I also want to work with you as an instructor", stage="paid"),
+    # NOT HR: learning, or a job / teacher / interview only in passing
+    case("C", "Who will be my yoga instructor?"),
+    case("C", "Kathak ki teacher kaun hain?"),
+    case("C", "What is the qualification of your teachers?"),
+    case("C", "Will the certificate help me get a job?"),
+    case("C", "Do you have a yoga teacher training course?"),
+    case("C", "Is there any placement after the course?"),
+    case("C", "Mujhe job hai, evening batch milegi?"),
+    case("C", "I work in a company, I need a late evening batch"),
+    case("C", "I want to learn spoken English for job interviews"),
+    case("C", "Spoken English class se job milegi?"),
+    case("C", "Kya aapki teachers certified hain?"),
+    case("C", "Teachers ka experience kitna hai?"),
+    case("C", "Can my daughter learn from a lady instructor?"),
+    case("C", "I am a school teacher, I want to learn guitar"),
+    case("C", "Mujhe interview ke liye acting sikhni hai"),
+    case("C", "I want to become a professional dancer, which course should I take?"),
+    case("C", "Teacher kaun hai?", asked="Which batch timing works best for you?"),
+    case("C", "Sir mera naam Priya hai, main teacher hu, mujhe kathak seekhna hai"),
+    # NOT HR: only saying what they do or know (real leads were once sent to HR for these)
+    case("C", "I am a nurse", asked="Which batch timing suits your daily routine best?"),
+    case("C", "I work at a hospital", asked="Which batch timing suits your daily routine best?"),
+    case("C", "I don't have any job, I am free all day", asked="Which of these timings would you choose?"),
+    case("C", "Main shop mein kaam karti hu, subah ya dopahar free hoti hu", asked="Kis timing mein aap comfortable rahenge?"),
+    case("CI", "Main khud yoga instructor hu", asked="Aapko kya cheez rok rahi hai? Timing, fees, ya kuch aur?"),
+    case("C", "Sarkari naukri milegi kya course ke baad?"),
+    case("C", "How much pay?", asked="Fees: Rs 600 for 3 months, secure payment via Razorpay"),
+    case("C", "Will this course get me a job?"),
+    case("T", "Can I change my teacher? She is too fast for me", stage="paid"),
+    case("T", "Teacher class me nahi aayi aaj", stage="paid"),
 ]
 
 
 def hard_miss(want: str, got: str) -> bool:
+    if got == "H":  # passes through to the AI like "course" (the extractor + this check must agree before HR is sent): harmful only if the team was needed
+        return "T" in want and "H" not in want
+    if want == "H":  # a job seeker silenced (ignore) or handed to a sales agent (team); "course" just leaves it to the extractor
+        return got in "IT"
     if got in "TI" and want == "C":
         return True
     if got == "C" and set(want) <= {"T", "I"}:
@@ -115,6 +172,8 @@ def hard_miss(want: str, got: str) -> bool:
 async def main():
     args = sys.argv[1:]
     runs = 3
+    extractor = "--no-extractor" not in args
+    args = [a for a in args if a != "--no-extractor"]
     if "--runs" in args:
         at = args.index("--runs")
         runs, args = int(args[at + 1]), args[:at] + args[at + 2:]
@@ -129,6 +188,11 @@ async def main():
             intent, _ = await ic.classify_dm_async(c["text"], c.get("history"), c.get("stage", ""))
             return LETTER[intent]
 
+    async def flagged(c):  # the extractor's wants_hr: the WhatsApp / ungated route
+        async with limit:
+            flags = await ic.extract_intent_and_state_changes(c["text"], {}, c.get("history"))
+            return bool(flags.get("wants_hr"))
+
     llm = ic._get_classifier_llm()
     print(f"model={llm.model_name}  cases={len(cases)} ({len(cases) - len(INVENTED)} real)  runs={runs}")
     failed = 0
@@ -141,6 +205,13 @@ async def main():
         for c, got in misses:
             mark = "FAIL" if (c, got) in hard else "    "
             print(f"  {mark} want {c['want']:<3} got {got}  {c.get('stage') or ''} {' '.join(c['text'].split())[:90]!r}")
+        if extractor:
+            hr = await asyncio.gather(*(flagged(c) for c in cases))
+            wrong = [(c, got) for c, got in zip(cases, hr) if (got and "H" not in c["want"]) or (not got and c["want"] == "H")]
+            failed += len(wrong)
+            print(f"run {run} wants_hr as sent to customers (extractor AND DM check): {len(cases) - len(wrong)}/{len(cases)} right, {len(wrong)} failures")
+            for c, got in wrong:
+                print(f"  FAIL want {c['want']:<3} wants_hr={got!s:<5} {' '.join(c['text'].split())[:90]!r}")
     print("\nPASS" if not failed else f"\nFAIL: {failed} failures over {runs} runs")
     sys.exit(1 if failed else 0)
 

@@ -829,7 +829,8 @@ async def _meta_gate(phone: str, text: str, history: list, state: dict, mode: st
         or any(kb_loader.detect_course_from_text(t.get("content")) for t in history if t.get("role") == "user")
     )
     intent, language = await _meta_dm_intent(text, history, state, has_course, ad_click)
-    if intent == "course" or (intent == "greeting" and has_course):
+    # "hr" is not a handoff or an ignore: the AI path decides (its extractor + this check must agree) and sends the HR number
+    if intent in ("course", "hr") or (intent == "greeting" and has_course):
         return None
     first_hello = intent == "greeting" and not any(t.get("role") == "assistant" for t in history)
     if mode == "log":

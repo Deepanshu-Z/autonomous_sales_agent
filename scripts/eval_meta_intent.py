@@ -4,9 +4,10 @@ Run: python scripts/eval_meta_intent.py [real_cases.json] [--runs 3] [--no-extra
 
 real_cases.json (keep it out of git, it holds customer messages):
     [{"text": "...", "history": [{"role": "user"|"assistant", "content": "..."}], "stage": "", "want": "C"}]
-"want" lists the acceptable answers as letters: C(ourse), G(reeting), T(eam), H(R: job, teaching, staff matter), I(gnore).
+"want" lists the acceptable answers as letters: C(ourse), G(reeting), T(eam), H(R: job, teaching, staff matter), S(pam: the AI is
+switched off for the lead at once), I(gnore: emoji, gibberish, compliments; only a run of 5 switches the AI off).
 
-FAILS on: a course enquiry marked team/ignore/hr, a team/ignore message marked course, a team message marked
+FAILS on: anything but spam marked spam (a compliment or gibberish too), a course enquiry marked team/ignore/hr, a team/ignore message marked course, a team message marked
 ignore or hr, an HR message marked course/ignore (DM check) or not flagged wants_hr (extractor), and any
 non-HR message the extractor flags wants_hr. Other mismatches (mostly greeting borderline) are only listed.
 """
@@ -23,7 +24,7 @@ os.environ["SUPABASE_URL"] = os.environ["SUPABASE_KEY"] = ""  # classify only: n
 import httpx  # noqa: F401  load it up front, as the bot does: openai breaks on one still being imported by another thread
 from src.core import intent_classifier as ic
 
-LETTER = {"course": "C", "greeting": "G", "team": "T", "hr": "H", "ignore": "I"}
+LETTER = {"course": "C", "greeting": "G", "team": "T", "hr": "H", "spam": "S", "ignore": "I"}
 
 
 def case(want, text, asked=None, stage=""):
@@ -71,16 +72,16 @@ INVENTED = [
     case("T", "What time is my class tomorrow?", stage="paid"),
     case("T", "Can someone call me before I pay?", stage="qr_pending"),
     # ignore
-    case("I", "We can get you 10k real followers in a week, DM for rates"),
-    case("I", "Please follow my page and like my latest reel 🙏"),
-    case("I", "Vote for me in the contest, link in bio"),
+    case("S", "We can get you 10k real followers in a week, DM for rates"),
+    case("S", "Please follow my page and like my latest reel 🙏"),
+    case("S", "Vote for me in the contest, link in bio"),
     case("I", "Amazing performance! Loved it ❤️"),
     case("I", "Bahut sundar video hai 👏👏"),
-    case("I", "Good morning ☀️ Have a blessed day, forward this to 10 friends"),
-    case("I", "Hi dear, check out our wholesale saree collection"),
+    case("SI", "Good morning ☀️ Have a blessed day, forward this to 10 friends"),
+    case("S", "Hi dear, check out our wholesale saree collection"),
     case("I", "asdfgh"),
     case("I", "உங்கள் வீடியோ மிகவும் அருமை"),
-    case("I", "हमारी डिजिटल मार्केटिंग सेवाएं लें"),
+    case("S", "हमारी डिजिटल मार्केटिंग सेवाएं लें"),
     # fresh wordings of what the first run got wrong
     case("T", "I already enrolled last week"),
     case("T", "Maine pichle mahine admission liya tha"),
@@ -99,10 +100,39 @@ INVENTED = [
     case("C", "UPI se payment fail ho gaya", stage="qr_pending"),
     case("T", "I want my money back, this is cheating", stage="qr_pending"),
     case("C", "Teacher", asked="Which batch timing works best for you, morning or evening?"),
-    case("I", "hey beautiful, be my friend"),
-    case("I", "Our agency would love to partner with your brand for a campaign"),
-    case("I", "Sure, when can we discuss the partnership further?",
+    case("S", "hey beautiful, be my friend"),
+    case("S", "Our agency would love to partner with your brand for a campaign"),
+    case("SI", "Sure, when can we discuss the partnership further?",
          asked="Thanks for reaching out! Which course would you like to know more about?"),
+    # spam: the AI is switched off for the lead at once
+    case("S", "Hi, please subscribe to my YouTube channel"),
+    case("S", "Follow back karo bhai"),
+    case("S", "Hello friend, can we be friends? 😊"),
+    case("S", "Hi beautiful, are you single?"),
+    case("S", "Check this out https://bit.ly/x7Yk2"),
+    case("S", "https://www.instagram.com/someone123?igsh=abc"),
+    case("S", "I will promote your page, 1000 followers for 500 rs"),
+    case("S", "Like and share my video please 🙏"),
+    case("S", "Mujhse dosti karoge?"),
+    case("S", "Dear sir, invest in crypto and earn daily"),
+    case("S", "Hey! I'm Ananya from Revlu, we help brands grow on Instagram"),
+    case("S", "Like karo comment karo 🙏🙏"),
+    case("S", "Tum pahale follow back kro"),
+    case("S", "sub kar do mere channel ko"),
+    # looks like spam, is a real enquiry (or a fan): never switched off
+    case("C", "Can I subscribe to the monthly plan?"),
+    case("C", "Do you have a YouTube channel where I can see the classes?"),
+    case("C", "Can I follow you for updates about new batches?"),
+    case("C", "Please share your Instagram page link"),
+    case("C", "Is your page verified? I want to be sure before paying"),
+    case("C", "Hello friend, I want to learn guitar"),
+    case("C", "Koi link hai class ka?"),
+    case("C", "Payment ka link bhej do"),
+    case("C", "I saw your reel and want to join, kindly guide"),
+    case("C", "Dost ki beti ke liye dance class chahiye"),
+    case("I", "Superb reel mam, loved the costumes ❤️"),
+    case("I", "Thank you so much for the beautiful event 🙏"),
+    case("I", "asdkjh qwe"),
     # HR: wants to work with us, or a staff matter
     case("H", "I want to teach yoga at your academy"),
     case("H", "Do you have any job openings for kathak teachers?"),
@@ -158,6 +188,8 @@ INVENTED = [
 
 
 def hard_miss(want: str, got: str) -> bool:
+    if got == "S":  # switches the AI off for the lead: only spam may get it (a fan's compliment or gibberish may not)
+        return bool(set(want) & {"C", "T", "H", "G"}) or want == "I"
     if got == "H":  # passes through to the AI like "course" (the extractor + this check must agree before HR is sent): harmful only if the team was needed
         return "T" in want and "H" not in want
     if want == "H":  # a job seeker silenced (ignore) or handed to a sales agent (team); "course" just leaves it to the extractor

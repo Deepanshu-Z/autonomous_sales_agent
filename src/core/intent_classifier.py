@@ -88,7 +88,7 @@ def is_one_on_one_request(text: str) -> bool:
 
 
 # ── Instagram / Facebook DMs: only course enquiries get a sales reply (WhatsApp never calls this) ────
-DM_INTENTS = ("course", "greeting", "team", "hr", "ignore")
+DM_INTENTS = ("course", "greeting", "team", "hr", "spam", "ignore")
 
 _DM_INTENT_PROMPT = """You sort Instagram / Facebook messages sent to Sensationz, which sells live online classes (yoga, kathak, dance, Zumba, guitar, keyboard, music, drawing, acting, spoken English, face yoga) and runs events such as Kathak Utsav.
 
@@ -100,7 +100,7 @@ Otherwise pick the first that fits:
 "hr" - the person asks us for work, or says they want to teach or train here, not to learn:
 - asks about a job, vacancy, internship, hiring or teaching opportunity at Sensationz, sends or offers a CV, or says they want to teach, train or work with us
 - a staff-only matter: salary, resignation, experience letter, or asks for the HR contact
-It is NOT "hr" when they only say what they do or know: their job, workplace or profession (nurse, teacher, instructor, "I work in a shop"), that they have no job, when they are free, or that they already know the subject. That is an answer or a reason, so "course" (or "ignore"). Also not "hr": a job or interview named as the reason to learn, a government-job or salary question about what a course leads to, "how much pay" about our fees, or who teaches our classes. Wanting to LEARN is never "hr". If unsure, never "hr".
+It is NOT "hr" when they only say what they do or know: their job, workplace or profession (nurse, teacher, instructor, "I work in a shop"), that they have no job, when they are free, or that they already know the subject. That is an answer or a reason, so "course". Also not "hr": a job or interview named as the reason to learn, a government-job or salary question about what a course leads to, "how much pay" about our fees, or who teaches our classes. Wanting to LEARN is never "hr". If unsure, never "hr".
 
 "team" - a person on our team must handle it:
 - says they are already our student, or joined, renewed or extended earlier
@@ -112,18 +112,20 @@ It is NOT "hr" when they only say what they do or know: their job, workplace or 
 - courses, a course name on its own, fees, offers, timings, trial or demo, videos, teachers, how classes work, the app, one-to-one classes, also a class we may not teach
 - paying, a payment that failed or will not go through, or asking for the payment link or QR again
 - where we are, who we are, whether we are genuine, which language classes are in
-- an answer to something we asked, however short: yes or no, a choice, a time such as "morning", their name, phone number or email, "done", "I paid"
+- an answer to something we asked, however short: yes or no, a choice, a time such as "morning", their name, phone number or email, "done", "I paid", or something about themselves that answers it (their work, when they are free, where they live)
 - ok, thanks, hmm or "will check" in a chat about joining a class
 "greeting" - only an actual hello (hi, hello, namaste, good morning) that answers nothing and asks nothing. "ok", "ji", "hmm", "thanks" and random letters are not greetings
-"ignore" - needs no answer:
-- business pitches to us, and their follow-ups: marketing, followers, collaboration or partnership offers, promoting their own page or video
-- asking us to follow, like, vote or subscribe
+"spam" - clearly unwanted, whatever else the message says:
+- asks us to like, follow, follow back, subscribe, vote, share or comment, or to visit their page or channel
+- promotes their own page, channel, video, product or service: marketing, followers or likes for sale, business, collaboration or partnership offers, and their follow-ups
+- wants to be friends or to chat, flirts, looks for a date or a girl, sexual or abusive messages, a link unrelated to our classes, a scam, crypto or lottery, a chain message
+Asking about OUR page, videos or channel ("do you have a YouTube channel?", "can I follow you for updates?") is a question about us: "course".
+"ignore" - needs no answer, but is not spam:
 - a compliment or thank-you about our posts, videos or events, with no question
-- flirting, looking for a date or a girl, sexual or abusive messages
 - only emoji, text with no meaning, or a message clearly meant for someone else
 
 If it could reasonably be about joining a class, answer "course".
-Reply with JSON only: {"intent": "course|greeting|team|hr|ignore", "language": "<language of the latest message, e.g. English, Hinglish, Hindi, Tamil>"}"""
+Reply with JSON only: {"intent": "course|greeting|team|hr|spam|ignore", "language": "<language of the latest message, e.g. English, Hinglish, Hindi, Tamil>"}"""
 
 _DM_STAGE_NOTES = {
     "paid": "This person has PAID for a class, so they are an existing student: anything about their classes or payment "

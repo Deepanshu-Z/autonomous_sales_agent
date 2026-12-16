@@ -30,6 +30,8 @@ from src.core.helpers.contact_phone import is_meta_user_key, parse_mobile_number
 from src.core.intent_classifier import classify_dm_async
 from src.state.chat_state import (
     is_at_qr_stage,
+    is_protected_from_agent_assignment,
+    kill_ai,
     mark_escalated,
     is_escalated,
     get_user_state,
@@ -814,6 +816,32 @@ async def _meta_dm_intent(text: str, history: list, state: dict, has_course: boo
     return await classify_dm_async(text, history, stage)
 
 
+SPAM_STREAK_KILL = 5  # ponytail: a plain run of non-course DMs; a per-lead score would cope with spam that slips in the odd real-looking line
+
+
+async def _spam_check(phone: str, text: str, state: dict, intent: str, mode: str):
+    """
+    Keeps the lead's run of non-course DMs and says why the AI should be switched off for good (the CRM kill), else None.
+    Clear spam (a like / subscribe / friend request, a pitch) ends it at once; noise (emoji, gibberish, compliments)
+    after SPAM_STREAK_KILL in a row. A course / team / HR message resets the run, and a lead who has sent one is never
+    killed for a single spam line. Paid and QR-sent leads are never killed.
+    """
+    engaged = intent in ("course", "team", "hr")
+    before = int(state.get("ignored_streak") or 0)
+    streak = 0 if engaged or intent == "greeting" else before + 1
+    changed = streak != before or (engaged and not state.get("dm_engaged"))
+    state["ignored_streak"] = streak
+    state["dm_engaged"] = bool(state.get("dm_engaged") or engaged)
+    why = None
+    if intent == "spam" and not state["dm_engaged"]:
+        why = "clear spam"
+    elif streak >= SPAM_STREAK_KILL:
+        why = f"{streak} messages in a row, none a course enquiry"
+    if changed:
+        await save_user_state_async(phone, state)
+    return None if why and is_protected_from_agent_assignment(state)[0] else why
+
+
 async def _meta_gate(phone: str, text: str, history: list, state: dict, mode: str, ad_click: bool,
                      start_time: float, referral: dict):
     """
@@ -829,12 +857,22 @@ async def _meta_gate(phone: str, text: str, history: list, state: dict, mode: st
         or any(kb_loader.detect_course_from_text(t.get("content")) for t in history if t.get("role") == "user")
     )
     intent, language = await _meta_dm_intent(text, history, state, has_course, ad_click)
+    why = await _spam_check(phone, text, state, intent, mode)
+    if why and mode == "on":
+        await asyncio.to_thread(kill_ai, phone, "auto: spam")  # the CRM switch: only the CRM can resume it
+        await alert_team_async(phone, f"AI switched off automatically: {why}", text)
+        return "IGNORED", f"Spam: AI switched off ({why})"
     # "hr" is not a handoff or an ignore: the AI path decides (its extractor + this check must agree) and sends the HR number
     if intent in ("course", "hr") or (intent == "greeting" and has_course):
         return None
     first_hello = intent == "greeting" and not any(t.get("role") == "assistant" for t in history)
     if mode == "log":
-        if not first_hello:  # a first hello is answered either way
+        if why:  # once per lead: every later spam line would say the same
+            if not state.get("spam_flagged"):
+                state["spam_flagged"] = True
+                await save_user_state_async(phone, state)
+                await alert_team_async(phone, f"LOG ONLY, would switch the AI off: {why} (the AI replied as usual)", text)
+        elif not first_hello:  # a first hello is answered either way
             would = "hand over" if intent == "team" else "ignore"
             await alert_team_async(phone, f"LOG ONLY, would {would} (the AI replied as usual)", text)
         return None

@@ -361,5 +361,45 @@ meta_routes.get_post_config = lambda post_id: {"course": "all"}
 asyncio.run(_complaint_webhook())
 assert len(ALERTS) == 1 and "@meena" in ALERTS[0] and not replies, ALERTS
 
+# ── 14. real course enquiries are never switched off, muted or left without a reply ──
+# The fake model answers "course" unless told otherwise: this proves what the CODE does with each label. Whether the real
+# model gives a real enquiry the label "course" is scripts/eval_meta_intent.py (real model, costs a few cents).
+INTENTS.update({"Can I follow you for updates about new batches?": ("spam", "English"),   # the model's worst mistakes
+                "Is your page verified? I want to be sure before paying": ("spam", "English"),
+                "Superb reel mam, loved the costumes": ("ignore", "English"),
+                "asdkjh qwe": ("ignore", "English")})
+fresh(IG)  # a normal chat: hello, then questions, answers, a payment ask. Every message is answered.
+for step, text in enumerate(("hi", "Yoga ki fees kitni hai?", "ok", "7 baje wala", "9876543210", "Payment link bhej do")):
+    dm(IG, text)
+    assert AI_TURNS == [text] and not ALERTS and not muted(IG) and not cs.is_ai_killed(IG), (text, AI_TURNS, ALERTS)
+    assert step == 0 or follow_up_due(IG), (text, "follow-ups must keep running for a course lead")
+fresh(IG)  # the model mislabels some of a real lead's messages: they get silence at worst, never the kill
+dm(IG, "Kathak classes ki fees kitni hai aur timing kya hai?")
+for wrong in ("Can I follow you for updates about new batches?", "Is your page verified? I want to be sure before paying"):
+    dm(IG, wrong)
+    assert not AI_TURNS and not muted(IG) and not cs.is_ai_killed(IG), (wrong, "one wrong label must not switch a lead off")
+    dm(IG, "Is there a free demo class?")  # the next real question is answered again
+    assert AI_TURNS == ["Is there a free demo class?"] and follow_up_due(IG) and not cs.is_ai_killed(IG), AI_TURNS
+for wrong in ("asdkjh qwe", "Superb reel mam, loved the costumes") * 2:  # four non-course messages in a row: still alive
+    dm(IG, wrong)
+assert not cs.is_ai_killed(IG), "4 in a row is below the limit"
+dm(IG, "Fees kitni hai?")
+assert AI_TURNS == ["Fees kitni hai?"] and not cs.is_ai_killed(IG), "a real question resets the run"
+for text in (PITCH, "Follow my page 🙏", "🔥"):  # an ad click is always a course enquiry: the model is not even asked
+    fresh(IG)
+    dm(IG, text, {"ad_id": "1"})
+    assert AI_TURNS == [text] and not MODEL_CALLS and not cs.is_ai_killed(IG) and not muted(IG), (text, MODEL_CALLS)
+fresh(IG)  # the model is down: the AI answers as before, nobody is switched off
+MODEL_UP[0] = False
+for text in ("Kathak classes ki fees kitni hai?", "Please follow my page", PITCH):
+    dm(IG, text)
+    assert AI_TURNS == [text] and not cs.is_ai_killed(IG) and not muted(IG), (text, AI_TURNS)
+for state in ({"payment_status": "PAID", "stage": "ENROLLED"}, {"qr_code_sent": True}):  # paid / QR-sent: never switched off
+    fresh(IG, course="kathak", **state)
+    for _ in range(6):
+        dm(IG, "Can I follow you for updates about new batches?")
+    assert not cs.is_ai_killed(IG), state
+
 print("OK: IG/FB sales replies only for course enquiries; the team is told before anyone is promised a reply; "
-      "paid and QR-sent people reach the team; muted chats and complaint comments are reported; WhatsApp unchanged")
+      "paid and QR-sent people reach the team; muted chats and complaint comments are reported; WhatsApp unchanged; "
+      "real course leads are answered, kept on follow-ups and never switched off by a wrong label")

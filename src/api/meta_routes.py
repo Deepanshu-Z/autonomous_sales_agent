@@ -32,6 +32,8 @@ from src.services.agent_summary import alert_team_async
 
 router = APIRouter(prefix="/meta", tags=["Meta Automation"])
 
+_NOT_A_REQUEST = ("like_heart", "story_mention")  # attachment types that are a tap or a tag, not a message to answer
+
 
 @router.get("/webhook")
 async def verify_meta_webhook(request: Request):
@@ -264,6 +266,12 @@ async def receive_meta_webhook(request: Request, background_tasks: BackgroundTas
 
             text = msg.get("text") or msg.get("quick_reply", {}).get("payload") or ""
             text = text.strip()
+            if not text:
+                # A photo / voice note / video / reel: the bot cannot read it, but it must know the lead wrote (reply, follow-up
+                # clock, team alert). Same tag as WhatsApp (routes._extract_message_text). A heart or sticker asks for nothing.
+                kinds = [a["type"] for a in msg.get("attachments") or []
+                         if isinstance(a, dict) and a.get("type") not in (None, *_NOT_A_REQUEST) and not (a.get("payload") or {}).get("sticker_id")]
+                text = f"[MEDIA:{kinds[0]}]" if kinds else ""
             if not text:
                 continue
 

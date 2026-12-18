@@ -11,6 +11,8 @@ What is NOT proven: which LABEL the real model gives a message. Each turn below 
 
 Run:  venv/Scripts/python.exe scripts/simulate_meta_bot.py          (prints every conversation, exits 1 on a mismatch)
       venv/Scripts/python.exe scripts/simulate_meta_bot.py -q       (only the summary)
+      venv/Scripts/python.exe scripts/simulate_meta_bot.py --1000   (scripts/dm_cases.py: 1000 DMs, first message + mid-chat; slow)
+      venv/Scripts/python.exe scripts/simulate_meta_bot.py --media  (photos / voice notes / videos: what reaches the bot)
 """
 import asyncio
 import contextlib
@@ -289,6 +291,24 @@ SCENARIOS = [
     S("13. WhatsApp is untouched: the same pitch gets the normal AI answer, no gate, no classifier call", [
         T(PITCH, "spam", "REPLIED"),
     ], phone="919999000111", state={"is_target_ad": True}),
+    # Photos / voice notes / videos reach the bot as "[MEDIA:kind]" (src/api/meta_routes.py). The model label given here is
+    # deliberately bad ("spam"): if the gate ever asked the model about a photo, these conversations would fail.
+    S("15. A stranger's first message is a voice note: told to type it, never switched off, no follow-ups", [
+        T("[MEDIA:audio]", "spam", "REPLIED"),
+    ], followups="none"),
+    S("15b. Five photos / voice notes in a row, then a real question: never switched off, the question is answered", [
+        T("[MEDIA:image]", "spam", "REPLIED"), T("[MEDIA:audio]", "ignore", "REPLIED"), T("[MEDIA:video]", "spam", "REPLIED"),
+        T("[MEDIA:image]", "ignore", "REPLIED"), T("[MEDIA:audio]", "spam", "REPLIED"),
+        T(GENUINE, "course", "REPLIED", lang="Hinglish"),
+    ], followups="some"),
+    S("15c. A photo does not make a spammer 'engaged': the pitch that follows is still switched off", [
+        T("[MEDIA:image]", "spam", "REPLIED"),
+        T(PITCH, "spam", "KILLED"),
+    ], followups="none"),
+    S("15d. A lead the AI was switched off for sends a photo: still silent", [
+        T(PITCH, "spam", "KILLED"),
+        T("[MEDIA:image]", "course", "SILENT"),
+    ], followups="none"),
 ]
 
 # gpt-4o-mini's formatting accidents, on a real enquiry and on the pitch. (quirk, outcome on a real enquiry, on the pitch)
@@ -311,6 +331,17 @@ for _q, _real, _pitch, _why in QUIRKS:
 # ── the runner ───────────────────────────────────────────────────────────────────────────────────────
 def team_lines():
     return set(tasks._TEAM_WILL_REPLY.values())
+
+
+def outcome_of(phone, sent, was_killed):
+    """REPLIED | SILENT | KILLED (switched off by this message) | HANDOFF (team told) | HR (HR number sent)."""
+    if cs.is_ai_killed(phone) and not was_killed:
+        return "KILLED"
+    if any(HR_NUMBER in s for s in sent):
+        return "HR"
+    if sent and cs.is_escalated(phone) and sent[0] in team_lines():
+        return "HANDOFF"
+    return "REPLIED" if sent else "SILENT"
 
 
 async def sweep(phone):
@@ -341,14 +372,7 @@ async def run(scn, index):
         for _ in range(3):
             await _real_sleep(0)  # let the fire-and-forget saves finish
         sent = list(SENT)
-        if cs.is_ai_killed(phone) and not was_killed:
-            got = "KILLED"
-        elif any(HR_NUMBER in s for s in sent):
-            got = "HR"
-        elif sent and cs.is_escalated(phone) and sent[0] in team_lines():
-            got = "HANDOFF"
-        else:
-            got = "REPLIED" if sent else "SILENT"
+        got = outcome_of(phone, sent, was_killed)
         ok = got == turn["expect"]
         if not ok:
             problems.append(f"{turn['text'][:50]!r}: expected {turn['expect']}, got {got}")
@@ -399,4 +423,255 @@ async def main():
     return 1 if failures else 0
 
 
-sys.exit(asyncio.run(main()))
+# ── 1000 DMs: every message of scripts/dm_cases.py as a lead's FIRST message and again in the MIDDLE of a chat ─────────
+WANT = {"R": {"REPLIED"}, "O": {"REPLIED", "SILENT"}, "T": {"HANDOFF"}, "H": {"HR"}, "G": {"REPLIED"},
+        "S": {"KILLED", "SILENT"}, "N": {"SILENT"}}  # what the BUSINESS wants for each kind of sender
+EXPECT = {"course": {"REPLIED"}, "greeting": {"REPLIED"}, "team": {"HANDOFF"}, "hr": {"HR"}, "ignore": {"SILENT"}}  # label -> rule
+
+
+def rule_says(case, position, label):
+    """What the documented rules say the bot does with this label. Independent of the bot's code."""
+    text = case["text"]
+    if case["truth"] == "O":
+        return {"REPLIED", "SILENT"}  # the assistant records the opt-out: answered or not, never switched off
+    if tasks.parse_mobile_number(text) and not any(c.isalpha() for c in text):
+        return {"REPLIED"}  # a bare number is a course lead, no model asked
+    if position == "first" and not any(c.isalnum() for c in text):
+        return {"SILENT"}  # only emoji, and no chat yet: no model asked
+    if label == "spam":
+        return {"KILLED"} if position == "first" else {"SILENT"}  # a lead who already asked is never switched off for one spam line
+    return EXPECT[label]
+
+
+async def one_dm(case, position, index, label=None):
+    first = position == "first"
+    phone = f"ig_{(100000 if first else 200000) + index}"
+    for box in (KV, HISTORY, cs._memory_sessions):
+        box.clear()
+    state = {} if first else {"course": "kathak", "dm_engaged": True, "welcome_sent": True, "is_target_ad": True}
+    if not first:
+        HISTORY[phone] = [{"role": "user", "content": "Kathak fees?"},
+                          {"role": "assistant", "content": "Which batch suits you, morning or evening?"}]
+    cs.save_user_state(phone, {**cs.get_user_state(phone), **state})
+    label = label or (case["label"] if first else case["mid_label"])
+    Gpt4oMini.turn = dict(text=case["text"], intent=label, lang=case["lang"], flags=case["flags"])
+    SENT.clear(); ALERTS.clear(); UNSCRIPTED.clear()
+    Gpt4oMini.calls = []
+    with contextlib.redirect_stdout(io.StringIO()):
+        await tasks._execute_pipeline_async(phone, case["text"], {})
+    for _ in range(3):
+        await _real_sleep(0)
+    other = [u for u in UNSCRIPTED if not u.startswith("You are a native translator")]  # the translator is only a fallback
+    return dict(position=position, text=case["text"], lang=case["lang"], truth=case["truth"] if first else case["mid_truth"],
+                label=label, outcome=outcome_of(phone, list(SENT), False), calls=list(Gpt4oMini.calls),
+                armed=bool(cs.get_user_state(phone).get("next_followup_due_at")), other_calls=other, tag=case["tag"],
+                rule=rule_says(case, position, label))
+
+
+async def run_thousand():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import dm_cases
+    cases = dm_cases.CASES
+    rows = [await one_dm(c, pos, i) for pos in ("first", "mid") for i, c in enumerate(cases)]
+    names = {"R": "real enquiry", "O": "asked us to stop", "T": "needs the team", "H": "job seeker", "G": "only a hello",
+             "S": "spam / pitch", "N": "noise / compliment"}
+    cols = ("REPLIED", "SILENT", "KILLED", "HANDOFF", "HR")
+    for pos, title in (("first", "AS THE LEAD'S FIRST MESSAGE"), ("mid", "IN THE MIDDLE OF A COURSE CHAT (lead already asked, course saved)")):
+        part = [r for r in rows if r["position"] == pos]
+        print(f"\n{'=' * 92}\n{title}: {len(part)} messages\n{'sender is':<22}{'n':>5}" + "".join(f"{c:>10}" for c in cols) + "   business-right")
+        for truth in "ROTHGSN":
+            sub = [r for r in part if r["truth"] == truth]
+            if sub:
+                good = sum(r["outcome"] in WANT[truth] for r in sub)
+                print(f"{names[truth]:<22}{len(sub):>5}" + "".join(f"{sum(r['outcome'] == c for r in sub):>10}" for c in cols) + f"   {good}/{len(sub)}")
+        off_rule = [r for r in part if r["outcome"] not in r["rule"]]
+        print(f"bot did what the rules say for the label: {len(part) - len(off_rule)}/{len(part)}")
+        for r in off_rule[:12]:
+            print(f"   ✗ {r['text'][:62]!r} label={r['label']} rule={sorted(r['rule'])} got={r['outcome']}")
+        lost = [r for r in part if r["truth"] == "R" and r["outcome"] != "REPLIED"]
+        print(f"REAL ENQUIRIES NOT ANSWERED: {len(lost)}/{sum(r['truth'] == 'R' for r in part)}")
+        for r in lost[:15]:
+            print(f"   ✗ {r['text'][:62]!r} model-label={r['label']} -> {r['outcome']}")
+        leaked = [r for r in part if r["truth"] == "S" and r["outcome"] == "REPLIED"]
+        print(f"SPAM THAT GOT A SALES REPLY: {len(leaked)}/{sum(r['truth'] == 'S' for r in part)}")
+        for r in leaked[:8]:
+            print(f"   ✗ {r['text'][:62]!r}")
+    first = [r for r in rows if r["position"] == "first"]
+    print(f"\n{'=' * 92}\nFollow-ups: real enquiries that were answered AND have a follow-up armed: "
+          f"{sum(r['armed'] for r in first if r['truth'] == 'R' and r['outcome'] == 'REPLIED')}/"
+          f"{sum(r['truth'] == 'R' and r['outcome'] == 'REPLIED' for r in first)};  spam / noise still armed for follow-ups: "
+          f"{sum(r['armed'] for r in first if r['truth'] in 'SN')}/{sum(r['truth'] in 'SN' for r in first)}")
+    print("Real enquiries by language (first message): " + ", ".join(
+        f"{lang} {sum(r['outcome'] == 'REPLIED' for r in first if r['truth'] == 'R' and r['lang'] == lang)}/"
+        f"{sum(r['truth'] == 'R' and r['lang'] == lang for r in first)}"
+        for lang in sorted({r["lang"] for r in first if r["truth"] == "R"})))
+    # ── what ONE wrong label does to a real enquiry (the real model will sometimes be wrong) ──
+    real = [(i, c) for i, c in enumerate(cases) if c["truth"] == "R" and c["tag"] != "ctx"]
+    print(f"\nIf the model gets a REAL enquiry wrong ({len(real)} real enquiries, each forced to the wrong label):")
+    for pos in ("first", "mid"):
+        for wrong in ("spam", "ignore"):
+            outs = [(await one_dm(c, pos, i, label=wrong))["outcome"] for i, c in real]
+            print(f"   {pos:<5} message labelled '{wrong:<6}': " + ", ".join(f"{o} {outs.count(o)}" for o in cols if o in outs))
+    # ── cost and surprises ──
+    calls = [k for r in rows for k in r["calls"]]
+    print(f"\nModel calls over {len(rows)} messages: classifier {calls.count('dm')}, extractor {calls.count('extract')}, "
+          f"reply {calls.count('reply')}  (avg {len(calls) / len(rows):.2f} per message)")
+    stray = sorted({u for r in rows for u in r["other_calls"]})
+    print(f"Model calls the simulator had no script for: {len(stray)}" + ("".join(f"\n   {u}" for u in stray[:5]) if stray else ""))
+    if "--csv" in sys.argv:
+        import csv
+        path = sys.argv[sys.argv.index("--csv") + 1]
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f)
+            w.writerow(["position", "message", "language", "sender_really_is", "model_label_assumed", "bot_did", "rule_says",
+                        "follow_up_armed", "model_calls", "kind"])
+            for r in rows:
+                w.writerow([r["position"], r["text"], r["lang"], names[r["truth"]], r["label"], r["outcome"],
+                            "/".join(sorted(r["rule"])), r["armed"], "+".join(r["calls"]) or "none", r["tag"]])
+        print(f"All {len(rows)} results: {path}")
+    return 0
+
+
+
+
+# ── photos, voice notes, videos, reels, stickers (--media) ───────────────────────────────────────────────────────────
+class _Req:
+    def __init__(self, body): self.body = body
+    async def json(self): return self.body
+
+
+def _dm(message=None, obj="instagram", sender="U1", **extra):
+    """A Meta webhook body with one DM event. Shapes follow Meta's message webhook; not copied from a real server log."""
+    event = {"sender": {"id": sender}, "recipient": {"id": "PAGE_1"}, **extra}
+    if message is not None:
+        event["message"] = message
+    return {"object": obj, "entry": [{"id": "PAGE_1", "messaging": [event]}]}
+
+
+def _file(kind, text=None, **payload):
+    message = {"mid": "m1", "attachments": [{"type": kind, "payload": {"url": "https://cdn.example/file", **payload}}]}
+    return {**message, "text": text} if text else message
+
+
+MEDIA_EVENTS = [  # (what the lead sent, webhook body, the text the bot must receive; None = nothing reaches the bot)
+    ("typed text (control)", _dm({"mid": "m1", "text": "Kathak fees kitni hai?"}), "Kathak fees kitni hai?"),
+    ("photo / screenshot", _dm(_file("image")), "[MEDIA:image]"),
+    ("voice note", _dm(_file("audio")), "[MEDIA:audio]"),
+    ("video", _dm(_file("video")), "[MEDIA:video]"),
+    ("PDF / file", _dm(_file("file")), "[MEDIA:file]"),
+    ("shared reel", _dm(_file("ig_reel")), "[MEDIA:ig_reel]"),
+    ("shared post", _dm(_file("share")), "[MEDIA:share]"),
+    ("photo + typed text together", _dm(_file("image", text="payment kar diya, screenshot dekho")), "payment kar diya, screenshot dekho"),
+    ("reply to our story (typed)", _dm({"mid": "m1", "text": "Kathak fees?", "reply_to": {"story": {"id": "s1"}}}), "Kathak fees?"),
+    ("Facebook: photo", _dm(_file("image"), obj="page"), "[MEDIA:image]"),
+    ("Facebook: voice note", _dm(_file("audio"), obj="page"), "[MEDIA:audio]"),
+    ("story mention (a tag, not a message)", _dm(_file("story_mention")), None),
+    ("heart", _dm(_file("like_heart")), None),
+    ("Facebook sticker (a photo with a sticker id)", _dm(_file("image", sticker_id=369239263222822), obj="page"), None),
+    ("reaction on our message", _dm(None, reaction={"mid": "m0", "action": "react", "reaction": "love", "emoji": "❤️"}), None),
+    ("a message Instagram cannot show", _dm({"mid": "m1", "is_unsupported": True}), None),
+]
+
+
+async def say(phone, turn):
+    """One customer message through the real pipeline; returns what the bot sent."""
+    SENT.clear(); ALERTS.clear(); Gpt4oMini.calls = []; UNSCRIPTED.clear()
+    Gpt4oMini.turn = turn
+    with contextlib.redirect_stdout(io.StringIO()):
+        await tasks._execute_pipeline_async(phone, turn["text"], {})
+    for _ in range(3):
+        await _real_sleep(0)
+    return list(SENT)
+
+
+def fresh_lead(phone, mid=True, **state):
+    """mid=True: a lead already in a Kathak chat (as in the 1000-case run). mid=False: a stranger's first message."""
+    for box in (KV, HISTORY, cs._memory_sessions):
+        box.clear()
+    if mid or state:
+        cs.save_user_state(phone, {**cs.get_user_state(phone), **({"course": "kathak", "dm_engaged": True, "welcome_sent": True,
+                                                                  "is_target_ad": True} if mid else {}), **state})
+
+
+async def run_media():
+    from fastapi import BackgroundTasks
+    os.environ["META_LOG_ONLY"] = os.environ["META_PAGE_ID"] = ""
+    seen = []
+
+    async def enqueue(phone, text, referral=None): seen.append((phone, text))  # stands for batching -> _execute_pipeline_async
+    meta_routes.add_message_to_batch_async = enqueue
+
+    async def webhook(body):
+        seen.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            await meta_routes.receive_meta_webhook(_Req(body), BackgroundTasks())
+        return list(seen)
+
+    print("1. WHAT REACHES THE BOT (the real webhook function, src/api/meta_routes.py::receive_meta_webhook)")
+    for name, body, want in MEDIA_EVENTS:
+        got = [t for _, t in await webhook(body)]
+        assert got == ([want] if want else []), f"{name!r}: the bot should get {want!r}, got {got}"
+        print(f"   {name:<46}" + (f"reaches the bot as {want!r}" if want else "not a message to answer: ignored"))
+
+    print("\n2. A LEAD WHO ALREADY GOT ONE FOLLOW-UP WRITES BACK (real webhook, pipeline and follow-up worker)")
+    print(f"   {'lead then sends':<18}{'saved msgs':>11}{'follow-up counter':>19}{'clock restarted':>17}{'bot replied':>13}{'model calls':>22}{'follow-ups still coming':>25}")
+    for i, kind in enumerate(("a voice note", "typed text")):
+        phone = f"ig_{8100 + i}"
+        fresh_lead(phone)
+        await say(phone, T(GENUINE, "course", "REPLIED"))  # the bot answers; its follow-up clock starts
+        state = cs.get_user_state(phone)
+        with contextlib.redirect_stdout(io.StringIO()):
+            await worker.process_single_lead({"phone": phone, "follow_up_count": state.get("follow_up_count", 0)}, float(state["next_followup_due_at"]) + 1)
+        was, saved_before = cs.get_user_state(phone), len(HISTORY.get(phone, []))
+        if kind == "typed text":
+            text = "Haan batao, timing kya hai?"
+        else:
+            [(who, text)] = await webhook(_dm(_file("audio"), sender=phone[3:]))
+            assert who == phone, "the webhook queued the voice note for a different lead"
+        sent = await say(phone, T(text, "course" if kind == "typed text" else "spam", "REPLIED"))  # "spam" for the voice note: a model call would show
+        now = cs.get_user_state(phone)
+        with contextlib.redirect_stdout(io.StringIO()):
+            coming = await sweep(phone)
+        restarted = now.get("updated_at") != was.get("updated_at")
+        print(f"   {kind:<18}{len(HISTORY.get(phone, [])) - saved_before:>11}{str(was.get('follow_up_count')) + ' -> ' + str(now.get('follow_up_count')):>19}"
+              f"{('yes' if restarted else 'no'):>17}{('yes' if sent else 'no'):>13}{','.join(Gpt4oMini.calls) or 'none':>22}{coming:>25}")
+        assert sent and restarted and now.get("follow_up_count") == 0 and not cs.is_ai_killed(phone), kind
+        if kind == "a voice note":
+            assert not Gpt4oMini.calls, "a voice note must not cost a model call"
+            assert "voice notes" in sent[0], sent[0]
+    print("   (a voice note gets the 'please type it' line and stops the old follow-ups; like on WhatsApp, none is armed after it)")
+
+    print("\n3. A CHAT THE TEAM IS HANDLING (the AI stays out; the team is alerted when the lead writes)")
+    for kind, text in (("types a message", "Kab call karoge aap?"), ("sends a voice note", "[MEDIA:audio]")):
+        phone = "ig_8200"
+        fresh_lead(phone, mid=False)
+        await say(phone, T("Mujhe aapki team se baat karni hai", "team", "HANDOFF"))
+        sent = await say(phone, T(text, "course", "SILENT"))
+        print(f"   lead {kind:<20}-> AI silent: {not sent}, team alerted: {len(ALERTS)}")
+        assert not sent and len(ALERTS) == 1, (kind, sent, ALERTS)
+
+    print("\n4. A STRANGER'S FIRST MESSAGE IS A VOICE NOTE, AND A PAID LEAD WHO STILL OWES THEIR NUMBER SENDS A SCREENSHOT")
+    phone = "ig_8300"
+    fresh_lead(phone, mid=False)
+    sent = await say(phone, T("[MEDIA:audio]", "spam", "REPLIED"))
+    state = cs.get_user_state(phone)
+    print(f"   stranger : model calls {','.join(Gpt4oMini.calls) or 'none'}; says {sent[0][:70]!r}; engaged={bool(state.get('dm_engaged'))}, "
+          f"killed={cs.is_ai_killed(phone)}, follow-up armed={bool(state.get('next_followup_due_at'))}")
+    assert sent and not Gpt4oMini.calls and not state.get("dm_engaged") and not cs.is_ai_killed(phone) and not state.get("next_followup_due_at")
+    phone = "ig_8301"
+    fresh_lead(phone, payment_status="PAID", stage="ENROLLED", course="kathak", welcome_sent=True, is_target_ad=True)
+    sent = await say(phone, T("[MEDIA:image]", "ignore", "REPLIED"))
+    print(f"   paid lead: model calls {','.join(Gpt4oMini.calls) or 'none'}; says {sent[0].splitlines()[-1][:110]!r}")
+    assert sent and not Gpt4oMini.calls and "number" in sent[0].lower(), sent
+
+    print("\n5. THE SAME VOICE NOTE ON WHATSAPP (unchanged: Interakt turns it into the text '[MEDIA:audio]')")
+    phone = "919876500001"
+    fresh_lead(phone)
+    sent = await say(phone, T("[MEDIA:audio]", "course", "REPLIED"))
+    print(f"   model calls: {','.join(Gpt4oMini.calls) or 'none'};  bot says: {(sent[0] if sent else '(nothing)')[:110]!r}")
+    assert sent and not Gpt4oMini.calls
+    print("\nAll media checks passed. The model is a stand-in; none of these depend on a label (media is never classified).")
+    return 0
+
+
+sys.exit(asyncio.run(run_media() if "--media" in sys.argv else run_thousand() if "--1000" in sys.argv else main()))

@@ -55,7 +55,7 @@ from src.core.coupons import (
     format_coupon_banner, get_all_coupon_codes, get_coupon_details,
     detect_package_from_text
 )
-from src.core.conversation_handler import handle_conversation_turn_async, _in_customer_language
+from src.core.conversation_handler import handle_conversation_turn_async, _in_customer_language, _MEDIA_TAG
 import re
 from src.core import kb_loader
 from src.core.lead_logger import log_lead_action, extract_lead_details
@@ -800,6 +800,8 @@ _TEAM_WILL_REPLY = {
 
 async def _meta_dm_intent(text: str, history: list, state: dict, has_course: bool, ad_click: bool = False) -> tuple:
     """(intent, language): the cases that need no model first, then the classifier."""
+    if _MEDIA_TAG.search(text) and not _MEDIA_TAG.sub("", text).strip():  # only photos / voice notes / videos, no typed words
+        return "media", ""
     if ad_click or (parse_mobile_number(text) and not any(c.isalpha() for c in text)):
         return "course", ""
     if not any(c.isalnum() for c in text):  # only emoji / punctuation
@@ -851,6 +853,8 @@ async def _meta_gate(phone: str, text: str, history: list, state: dict, ad_click
         or any(kb_loader.detect_course_from_text(t.get("content")) for t in history if t.get("role") == "user")
     )
     intent, language = await _meta_dm_intent(text, history, state, has_course, ad_click)
+    if intent == "media":  # never spam, never "engaged", not counted in the streak: the AI path says it cannot read it
+        return None
     why = await _spam_check(phone, text, state, intent)
     if why:
         await asyncio.to_thread(kill_ai, phone, "auto: spam")  # the CRM switch: only the CRM can resume it
@@ -880,7 +884,7 @@ async def _meta_gate(phone: str, text: str, history: list, state: dict, ad_click
 async def _alert_muted_dm(phone: str, text: str, history: list, state: dict) -> None:
     """A muted chat gets no reply: tell the team someone is waiting, at most hourly (always for a phone number)."""
     intent, _ = await _meta_dm_intent(text, history, state, bool(state.get("course")))
-    if intent not in ("course", "team"):
+    if intent not in ("course", "team", "media"):
         return
     ar = get_async_redis_connection()
     key = f"meta_muted_alert:{phone}"

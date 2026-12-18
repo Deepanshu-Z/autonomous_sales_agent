@@ -193,7 +193,7 @@
     "name": "Savita",
     "phone": "+918826052664",
     "email": "savitasensationz@gmail.com",
-    "active": false
+    "active": true
   },
   {
     "id": 29,
@@ -214,7 +214,7 @@
     "name": "Kajal",
     "phone": "+918595805351",
     "email": "preetisensationz@gmail.com",
-    "active": false
+    "active": true
   },
   {
     "id": 32,

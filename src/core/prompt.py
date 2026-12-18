@@ -475,18 +475,18 @@ def _language_enforcement(effective_lang: Optional[str]) -> str:
             f"You MUST output 'reply' and 'followup' strictly in pure English!\n"
             f"════════════════════════════════════════"
         )
-    if "devanagari" in lang_lower or lang_lower == "hindi":
-        script_rule = (
-            "The customer's selected language is Hindi.\n"
-            "You MUST output 'reply' and 'followup' strictly in Hindi (Devanagari script)."
-        )
-    elif "latin" in lang_lower or "hinglish" in lang_lower:
+    if "latin" in lang_lower or "hinglish" in lang_lower:
         script_rule = (
             f"The customer wrote in {effective_lang} using the Latin/English alphabet.\n"
             "You MUST output 'reply' and 'followup' strictly in the Latin/English alphabet (transliterated).\n"
             "CRITICAL: Do NOT output in Devanagari script or any native script! Only use the Latin/English alphabet."
         )
-    else:
+    elif "hindi" in lang_lower:
+        script_rule = (
+            "The customer's selected language is Hindi.\n"
+            "You MUST output 'reply' and 'followup' strictly in Hindi (Devanagari script)."
+        )
+    else:  # Marathi, Tamil, Telugu, ...: whatever language the customer uses, never forced to Hindi
         script_rule = (
             f"You MUST output 'reply' and 'followup' strictly in {effective_lang}.\n"
             "Match the customer's writing script: use native script ONLY if the customer used native script, otherwise use the Latin/English alphabet."

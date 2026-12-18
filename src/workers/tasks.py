@@ -798,12 +798,6 @@ _TEAM_WILL_REPLY = {
 }
 
 
-def _meta_gate_mode(phone: str) -> str:
-    """META_INTENT_GATE: "on", "log" (only report to the team) or "off" (default). Always "off" for WhatsApp."""
-    mode = os.getenv("META_INTENT_GATE", "").strip().lower()
-    return mode if mode in ("on", "log") and is_meta_user_key(phone) else "off"
-
-
 async def _meta_dm_intent(text: str, history: list, state: dict, has_course: bool, ad_click: bool = False) -> tuple:
     """(intent, language): the cases that need no model first, then the classifier."""
     if ad_click or (parse_mobile_number(text) and not any(c.isalpha() for c in text)):
@@ -819,7 +813,7 @@ async def _meta_dm_intent(text: str, history: list, state: dict, has_course: boo
 SPAM_STREAK_KILL = 5  # ponytail: a plain run of non-course DMs; a per-lead score would cope with spam that slips in the odd real-looking line
 
 
-async def _spam_check(phone: str, text: str, state: dict, intent: str, mode: str):
+async def _spam_check(phone: str, text: str, state: dict, intent: str):
     """
     Keeps the lead's run of non-course DMs and says why the AI should be switched off for good (the CRM kill), else None.
     Clear spam (a like / subscribe / friend request, a pitch) ends it at once; noise (emoji, gibberish, compliments)
@@ -842,11 +836,11 @@ async def _spam_check(phone: str, text: str, state: dict, intent: str, mode: str
     return None if why and is_protected_from_agent_assignment(state)[0] else why
 
 
-async def _meta_gate(phone: str, text: str, history: list, state: dict, mode: str, ad_click: bool,
+async def _meta_gate(phone: str, text: str, history: list, state: dict, ad_click: bool,
                      start_time: float, referral: dict):
     """
-    Acts on an Instagram / Facebook DM that is not a course enquiry. Returns (action, reason) for the lead log,
-    or None to carry on with the usual AI reply.
+    Acts on an Instagram / Facebook DM that is not a course enquiry (always on; WhatsApp never calls this).
+    Returns (action, reason) for the lead log, or None to carry on with the usual AI reply.
     """
     from src.core.meta_loader import get_commenter_note_async
     # A course lead, even with none saved: they commented on a class post, or have named a course before. It keeps
@@ -857,8 +851,8 @@ async def _meta_gate(phone: str, text: str, history: list, state: dict, mode: st
         or any(kb_loader.detect_course_from_text(t.get("content")) for t in history if t.get("role") == "user")
     )
     intent, language = await _meta_dm_intent(text, history, state, has_course, ad_click)
-    why = await _spam_check(phone, text, state, intent, mode)
-    if why and mode == "on":
+    why = await _spam_check(phone, text, state, intent)
+    if why:
         await asyncio.to_thread(kill_ai, phone, "auto: spam")  # the CRM switch: only the CRM can resume it
         await alert_team_async(phone, f"AI switched off automatically: {why}", text)
         return "IGNORED", f"Spam: AI switched off ({why})"
@@ -866,16 +860,6 @@ async def _meta_gate(phone: str, text: str, history: list, state: dict, mode: st
     if intent in ("course", "hr") or (intent == "greeting" and has_course):
         return None
     first_hello = intent == "greeting" and not any(t.get("role") == "assistant" for t in history)
-    if mode == "log":
-        if why:  # once per lead: every later spam line would say the same
-            if not state.get("spam_flagged"):
-                state["spam_flagged"] = True
-                await save_user_state_async(phone, state)
-                await alert_team_async(phone, f"LOG ONLY, would switch the AI off: {why} (the AI replied as usual)", text)
-        elif not first_hello:  # a first hello is answered either way
-            would = "hand over" if intent == "team" else "ignore"
-            await alert_team_async(phone, f"LOG ONLY, would {would} (the AI replied as usual)", text)
-        return None
     if first_hello:  # one reply, no follow-ups
         await handle_ai_reply_async(phone, text, history, start_time, referral=referral)
         state = await get_user_state_async(phone)
@@ -1061,7 +1045,7 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
                 action_taken="IGNORED",
                 reason="Already escalated to human agent (AI staying out)",
             )
-            if _meta_gate_mode(phone) != "off":
+            if is_meta_user_key(phone):
                 await _alert_muted_dm(phone, text, history, state)
             return
 
@@ -1082,9 +1066,8 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
 
     # Instagram/Facebook: only course enquiries get a sales reply. Before the trigger words below, so that
     # "support my page" is read by meaning.
-    mode = _meta_gate_mode(phone)
-    if mode != "off":
-        handled = await _meta_gate(phone, text, history, state, mode, is_target_ad_inquiry, start_time, referral)
+    if is_meta_user_key(phone):
+        handled = await _meta_gate(phone, text, history, state, is_target_ad_inquiry, start_time, referral)
         if handled:
             action, reason = handled
             print(f"[3] 🚦 ACTION   : {phone} -> {reason}")

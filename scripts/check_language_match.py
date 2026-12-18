@@ -46,6 +46,18 @@ for lang in ("Hinglish (Latin script)", "Hinglish", "English"):
     assert not needs_language_fix(HINGLISH, lang) and not needs_language_fix(ENGLISH, lang), lang
 for lang in (None, "", "Spanish"):
     assert not needs_language_fix(HINGLISH, lang) and not needs_language_fix(HINDI, lang), lang
-assert reply_language("Marathi (Devanagari script)") == "Hindi (Devanagari script)"  # same rule as the reply prompt
 assert reply_language("Hinglish (Latin script)").startswith("Hinglish") and reply_language("English") == "English"
 print("OK: replies in the wrong script are flagged for translation; correct Hindi with English names is left alone")
+
+# Real chat: customer typed "मराठी" and was told "I can only help in Hindi". Marathi / Tamil must be answered in themselves.
+from src.core.prompt import _language_enforcement
+for lang in ("Marathi (Devanagari script)", "Marathi", "Tamil (Tamil script)"):
+    assert reply_language(lang) == lang, (lang, reply_language(lang))
+    assert f"strictly in {lang}" in _language_enforcement(lang) and "Hindi" not in _language_enforcement(lang), lang
+assert reply_language("Hindi") == reply_language("Hindi (Devanagari script)") == "Hindi (Devanagari script)"
+assert "strictly in Hindi (Devanagari script)" in _language_enforcement("Hindi (Devanagari script)")
+assert "Latin/English alphabet" in _language_enforcement("Hinglish (Latin script)")
+assert "Latin/English alphabet" in _language_enforcement("Hindi (Latin script)")  # transliterated Hindi stays Latin
+# A Hindi reply (or the English Gmail ask) sent to a Marathi customer is in the wrong language: translate, don't ship it.
+assert needs_language_fix(ENGLISH, "Marathi (Devanagari script)")
+print("OK: Marathi, Tamil, ... are answered in their own language, never forced to Hindi")

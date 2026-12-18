@@ -119,7 +119,7 @@ _NATIVE_LANG_MARKERS = (
 
 def reply_language(language: Optional[str]) -> Optional[str]:
     """The language + script replies must be written in, or None when unknown.
-    Any Devanagari language is answered in Hindi, exactly as the reply prompt says (prompt._language_enforcement)."""
+    Only Hindi is answered in Hindi; every other language (Marathi, Tamil, ...) is answered in itself, as in prompt._language_enforcement."""
     lang = str(language or "").strip()
     low = lang.lower()
     if not low:
@@ -128,7 +128,7 @@ def reply_language(language: Optional[str]) -> Optional[str]:
         return "Hinglish (Hindi written in the Latin/English alphabet)"
     if any(m in low for m in _LATIN_LANG_MARKERS):
         return lang
-    if "devanagari" in low or low == "hindi":
+    if "hindi" in low:
         return "Hindi (Devanagari script)"
     return lang
 

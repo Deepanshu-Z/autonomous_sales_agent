@@ -40,6 +40,8 @@ class _Redis:
     def setex(self, k, ttl, v): KV[k] = v; return True
     def mget(self, keys): return [KV.get(k) for k in keys]
     def delete(self, *keys): [KV.pop(k, None) for k in keys]
+    def hset(self, k, f, v): KV.setdefault(k, {})[f] = v; return 1  # the CRM kill switch is a Redis hash
+    def hexists(self, k, f): return f in KV.get(k, {})
     def incr(self, k): KV[k] = KV.get(k, 0) + 1; return KV[k]
     def pipeline(self): return self
     def execute(self): return []
@@ -52,7 +54,10 @@ class _AsyncRedis:
     async def delete(self, k): KV.pop(k, None)
 
 
+PITCH = ("Hello Sir, I’ve come across your recent edits and feel there’s room to make the content even more engaging "
+         "and professional, especially for a business of your scale. I’d be happy to edit your videos if you’re interested.")
 INTENTS = {  # what the model answers for each message
+    PITCH: ("spam", "English"),
     "what are the fees?": ("course", "English"),
     "hi": ("greeting", "English"),
     "when do we get utsav photos": ("team", "English"),
@@ -123,9 +128,8 @@ def reset():
     TELEGRAM_UP[0] = MODEL_UP[0] = True
 
 
-def fresh(phone, mode="on", history=None, **state):
+def fresh(phone, history=None, **state):
     reset()
-    os.environ["META_INTENT_GATE"] = mode
     if history:
         HISTORY[phone] = list(history)
     cs.save_user_state(phone, {**cs.get_user_state(phone), **state})
@@ -252,24 +256,23 @@ MODEL_UP[0] = False
 dm(IG, "please check my page")
 assert AI_TURNS == ["please check my page"] and not ALERTS and not muted(IG)
 
-# ── 10. log mode replies as before and only reports; off does nothing ────────
-for text, would in (("please check my page", "would ignore"), ("when do we get utsav photos", "would hand over")):
-    fresh(IG, mode="log")
-    dm(IG, text)
-    assert AI_TURNS == [text] and not SENT and not muted(IG) and len(ALERTS) == 1 and would in ALERTS[0], (text, ALERTS)
-fresh(IG, mode="log")
-dm(IG, "hi")
-assert AI_TURNS == ["hi"] and not ALERTS and follow_up_due(IG), "a first hello is answered either way"
-for mode in ("off", "", "yes"):
-    fresh(IG, mode=mode)
-    dm(IG, "please check my page")
-    assert AI_TURNS == ["please check my page"] and not (ALERTS or MODEL_CALLS), mode
-    cs.mark_escalated(IG)
-    dm(IG, "what are the fees?")
-    assert not (ALERTS or MODEL_CALLS), mode
+# ── 10. always on: the video editor's pitch (ig_seriouss, 17 Dec) gets no reply and no follow-ups ──
+# The AI is switched off from the CRM side, the team is told, and nothing in the environment can turn the gate off.
+for setting in ("off", "log", ""):
+    os.environ["META_INTENT_GATE"] = setting
+    fresh(IG)
+    dm(IG, PITCH)
+    assert not (AI_TURNS or SENT) and cs.is_ai_killed(IG) and muted(IG) and follow_up_due(IG) is None, (setting, AI_TURNS, SENT)
+    assert len(ALERTS) == 1 and "clear spam" in ALERTS[0], ALERTS
+    dm(IG, "what are the fees?")  # even a later real question: only the CRM can resume it
+    assert not (AI_TURNS or SENT or MODEL_CALLS), (setting, AI_TURNS, SENT)
+fresh(IG, course="kathak")  # a lead who has asked about a course survives one pitch line
+dm(IG, "what are the fees?")
+dm(IG, PITCH)
+assert not cs.is_ai_killed(IG) and not muted(IG), "a lead who engaged is not switched off for one pitch"
 
 # ── 11. WhatsApp is untouched ────────────────────────────────────────────────
-for text in ("please check my page", "when do we get utsav photos", "hi", "🔥"):
+for text in ("please check my page", PITCH, "when do we get utsav photos", "hi", "🔥"):
     fresh(WA, is_target_ad=True)  # WhatsApp answers ad leads only
     dm(WA, text)
     assert AI_TURNS == [text] and not (ALERTS or MODEL_CALLS or SENT), (text, ALERTS, MODEL_CALLS)

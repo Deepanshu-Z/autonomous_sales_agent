@@ -1,7 +1,7 @@
 """Self-check: on Instagram / Facebook, clear spam (like / subscribe / friend request / pitch) switches the AI off for the
 lead at once, noise (emoji, gibberish) after 5 in a row, and a genuine lead is never switched off: a course / team / HR
 message resets the run, a lead who has asked one survives a spam line, a greeting resets, paid and QR-sent leads are
-exempt, WhatsApp is untouched. Whether a message IS spam is the model's call: scripts/eval_meta_intent.py tests that.
+exempt. The gate is always on for Instagram / Facebook and never touches WhatsApp: scripts/check_meta_intent.py. Whether a message IS spam is the model's call: scripts/eval_meta_intent.py tests that.
 Offline: fake classifier, kill switch, Telegram and state.
 Run: python scripts/check_spam_kill.py
 """
@@ -54,12 +54,12 @@ tasks.kill_ai = lambda phone, by, agent=None: KILLED.append((phone, by))
 meta_loader.get_commenter_note_async = no_note
 
 
-async def send(phone, state, intents, mode="on"):
+async def send(phone, state, intents):
     """Feed the intents one by one; returns the (action, reason) of the last message."""
     out = None
     for intent in intents:
         VERDICT[0] = intent
-        out = await tasks._meta_gate(phone, "msg", [], state, mode, False, time.time(), {})
+        out = await tasks._meta_gate(phone, "msg", [], state, False, time.time(), {})
     return out
 
 
@@ -99,15 +99,7 @@ async def main():
         await send("ig_5", dict(state), ["spam"] + ["ignore"] * 6)
         assert not KILLED, (state, KILLED)
 
-    # 6. log mode: nothing is switched off, the AI answers as usual, the team hears once per lead
-    KILLED.clear(); ALERTS.clear(); REPLIES.clear()
-    state = {}
-    out1 = await send("ig_6", state, ["spam"], mode="log")
-    out2 = await send("ig_6", state, ["spam", "ignore"], mode="log")
-    assert out1 is None and out2 is None and not KILLED, (out1, out2, KILLED)
-    assert len([a for _, a in ALERTS if "would switch the AI off" in a]) == 1, ALERTS  # a later spam line stays quiet
-
-    # 7. a failing Telegram alert never stops the switch-off
+    # 6. a failing Telegram alert never stops the switch-off
     KILLED.clear()
 
     async def dead_alert(*a, **kw):
@@ -120,11 +112,8 @@ async def main():
     assert KILLED == [("ig_7", "auto: spam")], "the kill happens before the alert"
     tasks.alert_team_async = fake_alert
 
-    # 8. WhatsApp is never gated, whatever the setting
-    os.environ["META_INTENT_GATE"] = "on"
-    assert tasks._meta_gate_mode("919999000333") == "off" and tasks._meta_gate_mode("ig_1") == "on"
     print("OK: clear spam switches the AI off at once, noise after 5 in a row; course / team / HR / greeting reset it; "
-          "engaged, paid and QR-sent leads survive a spam line; log mode only reports; WhatsApp untouched")
+          "engaged, paid and QR-sent leads survive a spam line; a dead Telegram never stops the switch-off")
 
 
 asyncio.run(main())

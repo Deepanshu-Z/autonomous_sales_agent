@@ -6,7 +6,7 @@ import os
 import asyncio
 import httpx
 from dotenv import load_dotenv
-from langchain_openai import ChatOpenAI
+from src.services.llm import build_llm
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from src.core.helpers.contact_phone import channel_of, parse_mobile_number
@@ -23,13 +23,7 @@ AGENT_NUMBER_POOL = [
     ] if e
 ]
 
-_llm = ChatOpenAI(
-    model=os.getenv("OPENAI_MODEL", "gpt-4o"),
-    api_key=os.getenv("OPENAI_API_KEY"),
-    temperature=0.3,
-    timeout=20,
-    max_retries=1,
-)
+_llm = build_llm("reply", temperature=0.3, timeout=20, max_retries=1)
 
 _SUMMARY_SYSTEM = """Tu ek helpful assistant hai jo Sensationz ke agent ko customer handoff summary bhejta hai.
 

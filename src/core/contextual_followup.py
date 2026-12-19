@@ -11,7 +11,7 @@ import time
 import asyncio
 from typing import Optional, Dict, Any, List
 from dotenv import load_dotenv
-from langchain_openai import ChatOpenAI
+from src.services.llm import build_llm
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from src.core import kb_loader
@@ -24,13 +24,7 @@ _followup_llm = None
 def _get_followup_llm():
     global _followup_llm
     if _followup_llm is None:
-        _followup_llm = ChatOpenAI(
-            model=os.getenv("OPENAI_MODEL", "gpt-4o"),
-            api_key=os.getenv("OPENAI_API_KEY"),
-            temperature=0.4,
-            timeout=12,
-            max_retries=1,
-        )
+        _followup_llm = build_llm("reply", temperature=0.4, timeout=12, max_retries=1)
     return _followup_llm
 
 

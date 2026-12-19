@@ -352,12 +352,10 @@ async def translate_text_to_language(text: str, target_language: str) -> str:
         return text
 
     try:
-        from langchain_openai import ChatOpenAI
+        from src.services.llm import build_llm
         from langchain_core.messages import SystemMessage, HumanMessage
 
-        openai_key = os.getenv("OPENAI_API_KEY")
-        model_name = os.getenv("OPENAI_EXTRACTOR_MODEL") or os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-        llm = ChatOpenAI(model=model_name, api_key=openai_key, temperature=0, timeout=6)
+        llm = build_llm("extractor", temperature=0, timeout=6)
 
         system_prompt = (
             f"You are a native translator for WhatsApp customer messages. Translate the provided message into {target_language}.\n"

@@ -25,28 +25,8 @@ def _get_classifier_llm():
     routed through OpenRouter when configured, with OpenAI fallback."""
     global _classifier_llm
     if _classifier_llm is None:
-        from langchain_openai import ChatOpenAI
-        openrouter_key = os.getenv("OPENROUTER_API_KEY")
-        if openrouter_key:
-            model_name = os.getenv("OPENROUTER_EXTRACTOR_MODEL", "openai/gpt-4o-mini")
-            _classifier_llm = ChatOpenAI(
-                model=model_name,
-                api_key=openrouter_key,
-                base_url="https://openrouter.ai/api/v1",
-                temperature=0,
-                timeout=22,
-                max_retries=0,
-            )
-        else:
-            openai_key = os.getenv("OPENAI_API_KEY")
-            model_name = os.getenv("OPENAI_EXTRACTOR_MODEL") or os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-            _classifier_llm = ChatOpenAI(
-                model=model_name,
-                api_key=openai_key,
-                temperature=0,
-                timeout=22,
-                max_retries=0,
-            )
+        from src.services.llm import build_llm
+        _classifier_llm = build_llm("extractor", temperature=0, timeout=22, max_retries=0)
     return _classifier_llm
 
 

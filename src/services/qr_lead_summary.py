@@ -15,14 +15,13 @@ import sys
 from datetime import datetime, timezone
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_openai import ChatOpenAI
+from src.services.llm import build_llm, get_model_name
 
 from src.services.supabase_client import supabase
 from src.state.chat_state import get_phone_variants
 
 logger = logging.getLogger(__name__)
 
-MODEL = os.getenv("OPENAI_EXTRACTOR_MODEL") or os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 MAX_MSGS = 40  # last N chat messages fed to the LLM
 TIMEOUT_SEC = 60
 _llm = None
@@ -47,7 +46,7 @@ def _chat(phone: str) -> list:
 
 async def summarise(facts: dict, msgs: list) -> str:
     global _llm
-    _llm = _llm or ChatOpenAI(model=MODEL, api_key=os.getenv("OPENAI_API_KEY"), temperature=0.2, max_retries=2)
+    _llm = _llm or build_llm("extractor", temperature=0.2, max_retries=2)
     lines = [f"{'Lead' if m['role'] == 'user' else 'Bot'}: {(m['message'] or '')[:300]}" for m in msgs[-MAX_MSGS:]]
     known = ", ".join(f"{k}={v}" for k, v in facts.items() if v)
     resp = await _llm.ainvoke([SystemMessage(content=SYSTEM),
@@ -62,7 +61,7 @@ async def _run(phone: str, facts: dict) -> None:
             return
         text = await asyncio.wait_for(summarise(facts, msgs), TIMEOUT_SEC)
         row = {"phone": _key(phone), "summary": text, "last_msg_at": msgs[-1]["created_at"], "msg_count": len(msgs),
-               "model": MODEL, "updated_at": datetime.now(timezone.utc).isoformat()}
+               "model": get_model_name("extractor"), "updated_at": datetime.now(timezone.utc).isoformat()}
         # Each new QR replaces the summary, so it always reflects the chat up to the latest QR
         await asyncio.to_thread(lambda: supabase.table("lead_summaries")
                                 .upsert(row, on_conflict="phone").execute())

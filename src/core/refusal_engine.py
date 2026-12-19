@@ -19,7 +19,7 @@ import re
 import json
 from typing import Dict, Any, Optional, List
 from dotenv import load_dotenv
-from langchain_openai import ChatOpenAI
+from src.services.llm import build_llm
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from src.core import kb_loader
@@ -31,28 +31,9 @@ load_dotenv(_local_env)
 _refusal_llm = None
 
 def _get_refusal_llm():
-    # BUG5 FIX: Mirror the OpenRouter-first pattern used by the rest of the app.
     global _refusal_llm
     if _refusal_llm is None:
-        openrouter_key = os.getenv("OPENROUTER_API_KEY")
-        if openrouter_key:
-            model_name = os.getenv("OPENROUTER_REPLY_MODEL", "openai/gpt-4o-mini")
-            _refusal_llm = ChatOpenAI(
-                model=model_name,
-                api_key=openrouter_key,
-                base_url="https://openrouter.ai/api/v1",
-                temperature=0.2,
-                timeout=15,
-                max_retries=1,
-            )
-        else:
-            _refusal_llm = ChatOpenAI(
-                model=os.getenv("OPENAI_MODEL", "gpt-4o"),
-                api_key=os.getenv("OPENAI_API_KEY"),
-                temperature=0.2,
-                timeout=15,
-                max_retries=1,
-            )
+        _refusal_llm = build_llm("reply", temperature=0.2, timeout=15, max_retries=1)
     return _refusal_llm
 
 

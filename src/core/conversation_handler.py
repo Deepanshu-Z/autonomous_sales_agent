@@ -43,7 +43,7 @@ _ESCALATION_NOTICE = (
     "Someone from our team will be with you shortly! 🙏"
 )
 
-from langchain_openai import ChatOpenAI
+from src.services.llm import build_llm
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 
 from src.core import intent_classifier
@@ -81,25 +81,11 @@ _reply_llm = None
 def _get_reply_llm():
     global _reply_llm
     if _reply_llm is None:
-        openrouter_key = os.getenv("OPENROUTER_API_KEY")
-        if openrouter_key:
-            model_name = os.getenv("OPENROUTER_REPLY_MODEL", "openai/gpt-4o-mini")
-            _reply_llm = ChatOpenAI(
-                model=model_name,
-                api_key=openrouter_key,
-                base_url="https://openrouter.ai/api/v1",
-                temperature=0.2,
-                model_kwargs={"response_format": {"type": "json_object"}},
-            )
-        else:
-            openai_key = os.getenv("OPENAI_API_KEY")
-            model_name = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-            _reply_llm = ChatOpenAI(
-                model=model_name,
-                api_key=openai_key,
-                temperature=0.2,
-                model_kwargs={"response_format": {"type": "json_object"}},
-            )
+        _reply_llm = build_llm(
+            "reply",
+            temperature=0.2,
+            model_kwargs={"response_format": {"type": "json_object"}},
+        )
     return _reply_llm
 
 

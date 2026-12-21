@@ -286,7 +286,7 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
    - CRITICAL NEGATIVE GUARD: NEVER extract "1 week", "2 days", or arbitrary intervals as a package! Sensationz only offers packages listed in the course catalog. Set to null if the customer is asking a question or expressing doubt.
 
 5. "selected_teacher":
-   - Specific instructor or teacher definitively chosen, preferred, or requested by the user (e.g. "madhuri mam", "madhuri ji", "madhuri", "sneha", "mradula", "sonali mam", "parul mam", "aditi").
+   - Specific instructor or teacher definitively chosen, preferred, or requested by the user (e.g. "madhuri mam", "madhuri ji", "madhuri", "sneha", "mradula", "parul mam", "monika mam", "anamika mam", "aditi").
    - You MUST translate and map colloquial or informal teacher references directly to the exact matching canonical teacher name from the Allowed Canonical Instructors in context (e.g. "madhuri mam" -> "Ms. Madhuri", "kratika" -> "Kratika Gontiya", "sneha" -> "Sneha Maurya", "vibha" -> "Vibha Mittal").
    - Output ONLY the exact canonical string from the allowed list, or null. NEVER invent unlisted names.
    - CRITICAL UNOFFERED INSTRUCTOR GUARD:

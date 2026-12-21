@@ -57,6 +57,7 @@ def get_meta_settings() -> Dict[str, Any]:
         # [PRIVATE-DM OFF]
         # "use_ai_private_dms": bool(settings.get("use_ai_private_dms", True)),
         "allow_all_dms": bool(settings.get("allow_all_dms", False)),
+        "ad_course_question": settings.get("ad_course_question") or "",  # empty = ad leads with no course go straight to the AI
     }
 
 

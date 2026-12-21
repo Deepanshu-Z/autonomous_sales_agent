@@ -7,7 +7,8 @@
     "default_channel": "instagram",
     "use_ai_comment_replies": true,
     "use_ai_private_dms": true,
-    "allow_all_dms": true
+    "allow_all_dms": true,
+    "ad_course_question": "Hi! 😊 Welcome to Sensationz Performing Arts.\n\nWhich course would you like to know the details of?\n\n💃 Dance\n🪘 Kathak\n🧘‍♀️ Yoga\n✨ Face Yoga\n\nJust reply with the course name 🙏"
   },
   "_private_dm_off_note": "Comments get a public reply only. use_ai_private_dms, use_ai_comment_replies and private_dm_intro are unused while [PRIVATE-DM OFF]. The old replies below are kept for restoring (JSON has no comments).",
   "_private_dm_off_public_replies": [

@@ -29,7 +29,7 @@ QUIET = "-q" in sys.argv
 
 # Before any src import: .env points at the live database. load_dotenv never overrides what is already set.
 for _key in ("SUPABASE_URL", "SUPABASE_KEY", "REDIS_URL", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN",
-             "OPENROUTER_API_KEY", "HR_PHONE"):
+             "OPENROUTER_API_KEY", "HR_PHONE", "TEST_MODE", "ALLOWED_TEST_NUMBERS"):  # TEST_MODE: welcomes every course-less DM
     os.environ[_key] = ""
 os.environ["OPENAI_API_KEY"] = "offline-check"
 for _p in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):  # a dead proxy: any stray HTTP call fails instead of costing money
@@ -53,7 +53,7 @@ from langchain_core.messages import AIMessage  # noqa: E402
 
 from src.api import meta_routes  # noqa: E402,F401
 from src.core import conversation_handler as ch, intent_classifier as ic, lead_logger  # noqa: E402
-from src.services import agent_handoff as ah, agent_summary, meta_client, redis_client  # noqa: E402
+from src.services import agent_handoff as ah, agent_summary, interakt, meta_client, redis_client  # noqa: E402
 from src.state import chat_history, chat_state as cs  # noqa: E402
 from src.workers import tasks  # noqa: E402
 
@@ -167,6 +167,7 @@ tasks.send_text_message_async = ah.send_text_message_async = ch.send_text_messag
 for _name in ("send_image_message_async", "send_video_message_async", "send_document_message_async"):
     if hasattr(ch, _name):
         setattr(ch, _name, _send_media)
+interakt.send_video_message_async = _send_media  # the ad welcome's video (tasks imports it when it sends)
 tasks.log_message_async = ah.log_message_async = ch.log_message_async = _noop
 tasks.assign_chat_to_agent_async = _noop
 ah.assign_chat_to_agent_detailed_async = _assign
@@ -186,6 +187,9 @@ PITCH = ("Hello Sir, I’ve come across your recent edits and feel there’s roo
          "and professional, especially for a business of your scale. I’d be happy to edit your videos if you’re interested.")
 GENUINE = "Kathak classes ki fees kitni hai aur timing kya hai?"
 HR_NUMBER = "96256 20061"
+UNREGISTERED_AD = {"ad_id": "999000111"}
+AD_ASK = "Which course would you like to know the details of?"  # first line of settings.ad_course_question in data/meta_campaigns.json
+YOGA_OFFER = "₹600 / 3-month offer"  # data/ad_campaigns.json
 
 
 def T(text, intent, expect, lang="English", **kw):
@@ -297,6 +301,41 @@ SCENARIOS = [
         T(PITCH, "spam", "KILLED"),
         T("[MEDIA:image]", "course", "SILENT"),
     ], followups="none"),
+    # Ad leads (Instagram / Facebook): course unknown -> "which course?" (no buttons); course known -> offer + video + "offer activated".
+    S("16. Ad lead, ad names no course, says hi: asked which course; 'Yoga' gets the yoga offer + video", [
+        T("Hi", "greeting", "REPLIED", ref=UNREGISTERED_AD, says=[AD_ASK], lacks=["₹600"]),
+        T("Yoga", "course", "REPLIED", says=[YOGA_OFFER, "[MEDIA]", "activated"], lacks=[AD_ASK]),
+        T("Fees kitni hai?", "course", "REPLIED", lang="Hinglish", lacks=[AD_ASK, "activated"]),
+    ], followups="some"),
+    S("16b. Same lead answers 'dance' / 'kathak' in a sentence: that course's welcome", [
+        T("Hello", "greeting", "REPLIED", ref=UNREGISTERED_AD, says=[AD_ASK]),
+        T("mujhe kathak sikhna hai", "course", "REPLIED", lang="Hinglish", says=["₹1,500", "[MEDIA]"], lacks=[AD_ASK]),
+    ], followups="some"),
+    S("16c. The answer is a question, not a course: asked once, then the AI answers, no offer welcome", [
+        T("Hi", "greeting", "REPLIED", ref=UNREGISTERED_AD, says=[AD_ASK]),
+        T("What are the fees?", "course", "REPLIED", lacks=[AD_ASK, "activated", "[MEDIA]"]),
+        T("ok", "course", "REPLIED", lacks=[AD_ASK, "activated", "[MEDIA]"]),
+    ], followups="some"),
+    S("16d. The first message already names the course (ad id not registered): welcome at once, no question", [
+        T("Yoga ki fees kitni hai?", "course", "REPLIED", lang="Hinglish", ref=UNREGISTERED_AD,
+          says=[YOGA_OFFER, "[MEDIA]", "activated"], lacks=[AD_ASK]),
+    ], followups="some"),
+    S("16e. A registered yoga ad: its course is known, welcome at once, no question", [
+        T("Hi", "greeting", "REPLIED", ref={"ad_id": "120251036038770010"}, says=[YOGA_OFFER, "[MEDIA]"], lacks=[AD_ASK]),
+    ], followups="some"),
+    S("16f. Ad referral without an ad id (source ADS): still an ad lead, asked; the greeting gate sends no follow-ups first", [
+        T("Hi", "greeting", "REPLIED", ref={"source": "ADS", "type": "OPEN_THREAD"}, says=[AD_ASK]),
+        T("Kathak", "course", "REPLIED", says=["₹1,500", "[MEDIA]"], lacks=[AD_ASK]),
+    ], followups="some"),
+    S("16g. Not an ad (no referral): no question, the normal AI greeting", [
+        T("Hi", "greeting", "REPLIED", lacks=[AD_ASK]),
+    ], followups="none"),
+    S("16h. An m.me link is not an ad", [
+        T("Hi", "greeting", "REPLIED", ref={"ref": "abc", "source": "SHORTLINK", "type": "OPEN_THREAD"}, lacks=[AD_ASK]),
+    ], followups="none"),
+    S("16i. WhatsApp is untouched: an ad lead there is never asked the course question", [
+        T("Hi", "greeting", "REPLIED", ref=UNREGISTERED_AD, lacks=[AD_ASK]),
+    ], phone="919999000111", state={"is_target_ad": True}),
 ]
 
 # gpt-4o-mini's formatting accidents, on a real enquiry and on the pitch. (quirk, outcome on a real enquiry, on the pitch)
@@ -366,6 +405,12 @@ async def run(scn, index):
             problems.append(f"{turn['text'][:50]!r}: expected {turn['expect']}, got {got}")
         if UNSCRIPTED:
             problems.append(f"unscripted model call: {UNSCRIPTED[0]}")
+        for word in turn.get("says", ()):  # what this turn's messages must contain / must not contain
+            if not any(word in s for s in sent):
+                problems.append(f"{turn['text'][:30]!r}: nothing sent contains {word!r}")
+        for word in turn.get("lacks", ()):
+            if any(word in s for s in sent):
+                problems.append(f"{turn['text'][:30]!r}: a message contains {word!r}")
         calls = ",".join(Gpt4oMini.calls) or "none"
         shown = (sent[0] if sent else "(no reply)").replace("\n", " ")[:90]
         lines.append(f"  👤 {turn['text'][:100]}\n     🧠 model label: {turn['intent']:<8} calls: {calls}\n"

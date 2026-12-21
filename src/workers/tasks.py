@@ -730,7 +730,6 @@ async def handle_ai_reply_async(phone: str, text: str, history: list, start_time
 
     # Initial Campaign Welcome Flow (First Contact)
     from src.core import campaign_loader
-    from src.services.quick_reply_service import send_followup_with_buttons_async
 
     has_prior_ai_reply = any(t.get("role") in ("assistant", "ai") for t in (history or []))
 
@@ -738,6 +737,28 @@ async def handle_ai_reply_async(phone: str, text: str, history: list, start_time
     if not state.get("welcome_sent") and not has_prior_ai_reply:
         # A commenter was told to DM for details: answer what they ask instead of sending an ad welcome.
         campaign = None if commented and not referral else campaign_loader.match_campaign(referral=referral, text=text)
+
+        # Instagram / Facebook ad lead whose ad names no course: ask which one (plain text, no buttons). A course typed in
+        # their first message counts as chosen, also when the ad id is not registered (match_campaign ignores the text then).
+        question = None
+        if not campaign and is_meta_user_key(phone) and _is_ad_referral(referral):
+            from src.core.meta_loader import get_meta_settings
+            question = get_meta_settings().get("ad_course_question")
+            if question:
+                campaign = campaign_loader.match_campaign(text=text)
+
+        if question and not campaign:
+            state["is_target_ad"] = True
+            state["welcome_sent"] = True
+            state["awaiting_course"] = True
+            await send_text_message_async(phone, question)
+            latency_sec = round(time.time() - start_time, 2) if start_time else None
+            asyncio.create_task(save_message_async(phone, "assistant", question, response_time_sec=latency_sec))
+            asyncio.create_task(log_message_async(phone, "ai", question))
+            arm_followup_timer(state, topic="course question")
+            await save_user_state_async(phone, state)
+            return
+
         if not campaign:
             print(f"[tasks] {phone}: Direct message with no campaign match — routing directly to conversational AI.")
             state["is_target_ad"] = True
@@ -746,47 +767,72 @@ async def handle_ai_reply_async(phone: str, text: str, history: list, start_time
             await handle_conversation_turn_async(phone, text, history=history, start_time=start_time)
             return
 
-        matched_course = campaign.get("course")
-        if matched_course:
-            state["course"] = matched_course
-        state["is_target_ad"] = True
-        state["welcome_sent"] = True
-
-        welcome_msgs = campaign_loader.get_welcome_messages(campaign)
-        msg1 = welcome_msgs.get("message_1")
-        msg2 = welcome_msgs.get("message_2")
-        welcome_video = campaign_loader.get_welcome_video(campaign, matched_course)
-
-        if msg1:
-            await send_text_message_async(phone, msg1)
-            latency_sec = round(time.time() - start_time, 2) if start_time else None
-            asyncio.create_task(save_message_async(phone, "assistant", msg1, response_time_sec=latency_sec))
-            asyncio.create_task(log_message_async(phone, "ai", msg1))
-            await asyncio.sleep(1.2)
-
-        if welcome_video and not state.get("welcome_video_sent"):
-            from src.services.interakt import send_video_message_async
-            try:
-                sent_vid = await send_video_message_async(phone, welcome_video, caption="")
-                if sent_vid:
-                    state["welcome_video_sent"] = True
-                    asyncio.create_task(save_message_async(phone, "assistant", f"[VIDEO] {welcome_video}"))
-                    asyncio.create_task(log_message_async(phone, "ai", f"[VIDEO] {welcome_video}"))
-            except Exception as e:
-                print(f"[tasks] {phone}: Error dispatching welcome video: {e}")
-            await asyncio.sleep(1.2)
-
-        if msg2:
-            await send_text_message_async(phone, msg2)
-            asyncio.create_task(save_message_async(phone, "assistant", msg2))
-            asyncio.create_task(log_message_async(phone, "ai", msg2))
-
-        arm_followup_timer(state, topic="welcome message")
-        await save_user_state_async(phone, state)
+        await _send_campaign_welcome(phone, state, campaign, start_time)
         return
+
+    # The answer to the course question above. A course named in it starts that course's welcome; anything else
+    # (a question, another script) goes to the AI, which reads the course itself. Asked once, never repeated.
+    # ponytail: the course is found by the catalog's alias list (kb_loader), so a name in a script or spelling the
+    # list lacks gets the AI's answer, not the offer/video welcome. Upgrade: read the extractor's selected_course.
+    if state.pop("awaiting_course", None):
+        campaign = campaign_loader.match_campaign(text=text)
+        if campaign:
+            await _send_campaign_welcome(phone, state, campaign, start_time)
+            return
+        await save_user_state_async(phone, state)
 
     # All subsequent turns handled dynamically by Two-Step Semantic Architecture (zero hardcoded values)
     await handle_conversation_turn_async(phone, text, history=history, start_time=start_time)
+
+
+def _is_ad_referral(referral) -> bool:
+    """True when a DM opened from an ad (Messenger / Instagram referral), not from an m.me link or on its own."""
+    r = referral if isinstance(referral, dict) else {}
+    return bool(r.get("ad_id") or r.get("source_id") or r.get("ad_tag") or r.get("ads_context_data")
+                or str(r.get("source") or "").upper() == "ADS")
+
+
+async def _send_campaign_welcome(phone: str, state: dict, campaign: dict, start_time: float = None):
+    """The ad welcome of data/ad_campaigns.json: offer message, course video, 'offer activated' message."""
+    from src.core import campaign_loader
+
+    matched_course = campaign.get("course")
+    if matched_course:
+        state["course"] = matched_course
+    state["is_target_ad"] = True
+    state["welcome_sent"] = True
+
+    welcome_msgs = campaign_loader.get_welcome_messages(campaign)
+    msg1 = welcome_msgs.get("message_1")
+    msg2 = welcome_msgs.get("message_2")
+    welcome_video = campaign_loader.get_welcome_video(campaign, matched_course)
+
+    if msg1:
+        await send_text_message_async(phone, msg1)
+        latency_sec = round(time.time() - start_time, 2) if start_time else None
+        asyncio.create_task(save_message_async(phone, "assistant", msg1, response_time_sec=latency_sec))
+        asyncio.create_task(log_message_async(phone, "ai", msg1))
+        await asyncio.sleep(1.2)
+
+    if welcome_video and not state.get("welcome_video_sent"):
+        from src.services.interakt import send_video_message_async
+        try:
+            sent_vid = await send_video_message_async(phone, welcome_video, caption="")
+            if sent_vid:
+                state["welcome_video_sent"] = True
+                asyncio.create_task(save_message_async(phone, "assistant", f"[VIDEO] {welcome_video}"))
+                asyncio.create_task(log_message_async(phone, "ai", f"[VIDEO] {welcome_video}"))
+        except Exception as e:
+            print(f"[tasks] {phone}: Error dispatching welcome video: {e}")
+        await asyncio.sleep(1.2)
+
+    if msg2:
+        await send_text_message_async(phone, msg2)
+        asyncio.create_task(save_message_async(phone, "assistant", msg2))
+        asyncio.create_task(log_message_async(phone, "ai", msg2))
+
+    arm_followup_timer(state, topic="welcome message")
+    await save_user_state_async(phone, state)
 
 
 # ---------------------------------------------------------------------------

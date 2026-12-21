@@ -99,7 +99,7 @@
         "note": "5% GST is applicable at checkout; listed base prices and offer prices are exclusive of 5% GST."
     },
     "batch_timings": {
-        "total_batches": 4,
+        "total_batches": 5,
         "flexibility_at_enrollment": "Client can change timing and teacher but not the course",
         "classes_per_day": 1,
         "batches": [
@@ -118,7 +118,7 @@
                 "time_24h": "12:00-13:00",
                 "time_12h": "12:00 PM to 1:00 PM",
                 "instructors": [
-                    "Sonali mam"
+                    "Monika mam"
                 ]
             },
             {
@@ -127,7 +127,16 @@
                 "time_24h": "16:00-17:00",
                 "time_12h": "4:00 PM to 5:00 PM",
                 "instructors": [
-                    "Sonali mam"
+                    "Anamika mam"
+                ]
+            },
+            {
+                "slot": "Evening",
+                "days": "Monday to Friday",
+                "time_24h": "17:00-18:00",
+                "time_12h": "5:00 PM to 6:00 PM",
+                "instructors": [
+                    "Anamika mam"
                 ]
             },
             {
@@ -166,22 +175,27 @@
             "demo_video": "https://youtu.be/PzwrL2P8mYQ?si=6yi_xF-Gj5Z3gSa8"
         },
         {
-            "name": "Sonali mam",
-            "experience_years": "Experienced (teaching and practicing Face Yoga for a long time)",
-            "qualifications": "Experienced Face Yoga Trainer",
-            "certifications": [
-                "Natural Face Beautification & Face Yoga Trainer"
-            ],
-            "specialization": [
-                "Natural Face Beautification",
-                "Facial Massage Techniques (Guasha, Jade Roller, Ice Cube)",
-                "Double Chin & Collagen Boosting"
-            ],
+            "name": "Monika mam",
+            "experience_years": null,
+            "qualifications": null,
+            "certifications": [],
+            "specialization": [],
             "assigned_batches": [
-                "12:00 PM to 1:00 PM",
-                "4:00 PM to 5:00 PM"
+                "12:00 PM to 1:00 PM"
             ],
-            "demo_video": "https://www.instagram.com/reel/Dc-2YCFCFn7/?stkn=Z3NlZ2s0dmE5cWxm"
+            "demo_video": null
+        },
+        {
+            "name": "Anamika mam",
+            "experience_years": null,
+            "qualifications": null,
+            "certifications": [],
+            "specialization": [],
+            "assigned_batches": [
+                "4:00 PM to 5:00 PM",
+                "5:00 PM to 6:00 PM"
+            ],
+            "demo_video": null
         }
     ],
     "syllabus": {
@@ -238,7 +252,6 @@
         "sensitive_topic_instruction": "Not provided"
     },
     "demo_videos": {
-        "Parul mam": "https://youtu.be/PzwrL2P8mYQ?si=6yi_xF-Gj5Z3gSa8",
-        "Sonali mam": "https://www.instagram.com/reel/Dc-2YCFCFn7/?stkn=Z3NlZ2s0dmE5cWxm"
+        "Parul mam": "https://youtu.be/PzwrL2P8mYQ?si=6yi_xF-Gj5Z3gSa8"
     }
 }

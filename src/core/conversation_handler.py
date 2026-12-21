@@ -144,6 +144,8 @@ async def handle_incoming_message(
     flags["_raw_text"] = user_message  # injected for deterministic language override
     new_state = intent_classifier.apply_extraction_to_state(session_state, flags)
     apply_week_pass(new_state, flags)
+    if flags.get("wants_pass"):  # picks the pass pitch stage in prompt.py (1 first ask, 2 pushback, 3+ stop). Here, not in apply_week_pass: that runs twice a turn
+        new_state["pass_pushes"] = int(new_state.get("pass_pushes") or 0) + 1
     session_state["awaiting_trial_email"] = False  # legacy in-flight trial session
 
     # ── Payment claims: Razorpay is the ONLY source of truth ──────────────────

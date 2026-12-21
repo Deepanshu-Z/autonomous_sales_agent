@@ -1,0 +1,142 @@
+{
+  "course": "fitness",
+  "course_name": "Online Live Interactive Fitness",
+  "cadence_description": "30m -> 3h -> 6h (+6h) -> 6h (+6h) -> 6h (+6h final offer extension)",
+  "stages": {
+    "30m": [
+      {
+        "id": "fit_30m_1",
+        "topic": "Full-Body Fitness from Home",
+        "message": "Hello! 💪 Sensationz Fitness live classes mein Aerobics, Tabata, Body Weight Training, Stretching aur Full Body Workout — sab ek hi course mein hai, aur woh bhi ghar baithe, bina gym jaaye! 🏠\n\nKya main aapke liye timing aur fees check karoon? 😊"
+      },
+      {
+        "id": "fit_30m_2",
+        "topic": "8 Live Batches, Monday to Friday",
+        "message": "Hi! 🌟 Fitness ke live batches Monday se Friday chalte hain, har class 1 ghante ki:\n\n☀️ Morning: 6, 7, 8 aur 11 baje\n🌆 Evening: 4, 5, 6 aur 7 baje\n\nAapke routine ke hisaab se kaunsa time sabse convenient rahega?"
+      },
+      {
+        "id": "fit_30m_3",
+        "topic": "No Equipment Needed",
+        "message": "Fitness classes join karne ke liye koi equipment ki zaroorat nahi hai! 🙌 Bas comfortable workout clothes pehniye, thodi khuli jagah aur stable internet rakhiye.\n\nAap morning ya evening batch mein se kaunsa prefer karenge? 😊"
+      },
+      {
+        "id": "fit_30m_4",
+        "topic": "Minimum Age 5 Years",
+        "message": "Hello! 🌟 Sensationz Fitness classes ke liye minimum age 5 saal hai.\n\nAap yeh class apne liye dekh rahe hain ya kisi aur ke liye? Bata dijiye, uske hisaab se hum timing suggest kar denge! 😊"
+      },
+      {
+        "id": "fit_30m_5",
+        "topic": "Variety: Bhangra to Tabata",
+        "message": "Same routine se bore ho gaye? 😄 Hamari classes mein Bhangra Fitness Fun, Tabata, Skipping, Cross-Fit aur Upper Body Cardio jaise alag-alag workouts shamil hain! 🕺🔥\n\nKya main aapko batch timings share karoon?"
+      }
+    ],
+    "3h": [
+      {
+        "id": "fit_3h_1",
+        "topic": "Live & Interactive Classes",
+        "message": "Hello! 📱 Sensationz Fitness classes live aur interactive hoti hain — aap trainer ke saath real time mein workout karte hain. Class ka link Sensationz App mein milta hai aur class Google Meet par hoti hai.\n\nKya aap timing aur course details dekhna chahenge? 😊"
+      },
+      {
+        "id": "fit_3h_2",
+        "topic": "Meet Your Trainers",
+        "message": "Hi! 💪 Fitness batches mein Anjali (6 AM, 7 AM), Raja (8 AM, 11 AM) aur Lokesh (4 PM se 7 PM) live classes lete hain.\n\nAapko kaunsa time aur trainer suit karega?"
+      },
+      {
+        "id": "fit_3h_3",
+        "topic": "Strength, Stretching & Meditation",
+        "message": "Sirf cardio nahi! 🧘 Fitness course mein Legs Workout, Chest-Shoulder-Back Exercise, Full Body Stretching aur Meditation bhi shamil hain, taaki body aur mind dono active rahein.\n\nKya main course details aur fees bhejoon?"
+      },
+      {
+        "id": "fit_3h_4",
+        "topic": "Change Timing Once a Month",
+        "message": "Schedule badal jaye toh tension nahi! 🔁 Aap mahine mein 1 baar apna batch timing seedha Sensationz App se change kar sakte hain.\n\nKya main abhi aapke liye ek slot check karoon? 😊"
+      },
+      {
+        "id": "fit_3h_5",
+        "topic": "Just 1 Hour a Day, Monday to Friday",
+        "message": "Roz sirf 1 ghanta, Monday se Friday — ek simple fitness routine jo ghar se hi ho jaata hai. ⏰\n\nSubah ya shaam — aapke din mein kaunsa time fit baithta hai?"
+      }
+    ],
+    "6h_step3": [
+      {
+        "id": "fit_6h1_1",
+        "topic": "3 Months at ₹6.7/day",
+        "message": "Hi! 💪 Sensationz Fitness ka 3 Months package sirf ₹600 (+5% GST) mein hai — yeh lagbhag ₹6.7 per day hai! 🌟\n\nMonday se Friday daily live classes is fee mein shamil hain. Kya main enrollment steps mein aapki help karoon? 😊"
+      },
+      {
+        "id": "fit_6h1_2",
+        "topic": "1 Month Starter at ₹300",
+        "message": "Pehle try karna chahte hain? 🙌 1 Month package sirf ₹300 (+5% GST) mein available hai — lagbhag ₹10 per day.\n\nKya main aapke liye slot check karoon? Bas batayein kaunsa time suit karega!"
+      },
+      {
+        "id": "fit_6h1_3",
+        "topic": "6 Months & 1 Year Value Packs",
+        "message": "Long-term fitness plan ke liye: 6 Months ₹900 aur 1 Year ₹1,000 (dono +5% GST) — 1 Year ka matlab roz ₹3 se bhi kam! 🏆\n\nAap kaunsa package prefer karenge?"
+      },
+      {
+        "id": "fit_6h1_4",
+        "topic": "Morning Batches 6, 7, 8 & 11 AM",
+        "message": "Din ki shuruaat fitness se karna chahte hain? ☀️ Morning batches 6, 7, 8 aur 11 baje available hain (Monday se Friday).\n\nKya main aapka morning slot reserve karoon?"
+      },
+      {
+        "id": "fit_6h1_5",
+        "topic": "Evening Batches 4 to 7 PM",
+        "message": "Office ya ghar ke kaam ke baad? 🌆 Evening batches 4, 5, 6 aur 7 baje hain, Lokesh ke saath.\n\nKaunsa time aapke liye best rahega? 😊"
+      }
+    ],
+    "6h_step4": [
+      {
+        "id": "fit_6h2_1",
+        "topic": "Workout Variety",
+        "message": "Hello! 🌟 Aerobics se Tabata, Bhangra Fitness se Body Weight Training tak — course mein kaafi variety hai, isliye workout boring nahi lagta. 💪\n\nAap kis slot mein enroll hona chahenge?"
+      },
+      {
+        "id": "fit_6h2_2",
+        "topic": "Easy Start on the Sensationz App",
+        "message": "Sensationz App Android aur iPhone dono par available hai. Class ka link app mein milta hai, aur class Google Meet par hoti hai. 📲\n\nKya main aapko app download link bhejoon? 🙏"
+      },
+      {
+        "id": "fit_6h2_3",
+        "topic": "1 Month vs 3 Months",
+        "message": "Aap 1 Month (₹300 + GST) se start karke dekh sakte hain, ya 3 Months (₹600 + GST) lein jo sabse value-for-money option hai! 🌸\n\nKya main payment details aapke saath share karoon?"
+      },
+      {
+        "id": "fit_6h2_4",
+        "topic": "Start From Tomorrow",
+        "message": "Fitness journey kal se shuru karne ke liye bas ek timing chunni hai! ⏰\n\nSubah ya shaam — kaunsa batch aapke liye lock karoon? 😊"
+      },
+      {
+        "id": "fit_6h2_5",
+        "topic": "Join From Anywhere",
+        "message": "Ghar baithe, kahin se bhi — Sensationz Fitness classes online hain, aap kisi bhi jagah se join kar sakte hain. 🌍\n\nKya main aapko batch timings bhejoon?"
+      }
+    ],
+    "6h_step5_trials": [
+      {
+        "id": "fit_offer_1",
+        "topic": "Last Extension — Final Chance",
+        "message": "Namaste! 🙏 Aapka ₹600 / 3-month offer khatam hone wala tha, lekin humne aapke number par ise *aakhri baar* extend kiya hai ⏳\n\nYeh *final chance* hai — iske baad yeh offer hata diya jayega.\n\nClaim karne ke liye bas *YES* likh dijiye! 🔒"
+      },
+      {
+        "id": "fit_offer_2",
+        "topic": "Offer Expiring — Extended One Last Time",
+        "message": "Hello! 💪 Aapke number par jo ₹600 / 3-month offer active tha, woh ab *expire hone ke bilkul kareeb* hai ⏳\n\nHumne ise *last time* ke liye extend kiya hai taaki aap Live Fitness Classes join kar sakein. Iske baad yeh offer wapas nahi milega.\n\nClaim karne ke liye *YES* reply karein! 🔒"
+      },
+      {
+        "id": "fit_offer_3",
+        "topic": "Final Reminder — Offer Closing Soon",
+        "message": "Hi! 😊 Yeh aapka *aakhri reminder* hai — ₹600 / 3-month offer ab *jaldi hi band* ho raha hai ⏳\n\nAgar aap Live Fitness Classes ka hissa banna chahte hain, toh isse abhi claim kar lijiye, warna yeh offer chala jayega!\n\nBas *YES* likh dijiye 🔒"
+      },
+      {
+        "id": "fit_offer_4",
+        "topic": "Extended For The Final Time",
+        "message": "Namaste! ✨ Humne aapke liye ₹600 / 3-month offer ko *final baar* extend kiya hai.\n\nYeh aapka *last mauka* hai — iske baad yeh offer hata diya jayega ⏳\n\nLive Fitness Classes mein apni seat pakki karne ke liye abhi *YES* reply karein! 🔒"
+      },
+      {
+        "id": "fit_offer_5",
+        "topic": "Very Little Time Left",
+        "message": "Hello! 🙏 Bahut kam time bacha hai — aapka ₹600 / 3-month offer *jaldi expire* ho jayega ⏳\n\nAgar Live Fitness Classes join karna chahte hain, toh abhi *YES* likh dijiye. Hum aapka timing aur registration turant set kar denge! 🔒"
+      }
+    ]
+  }
+}

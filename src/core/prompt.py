@@ -713,6 +713,41 @@ def _app_only_prompt(s: Dict[str, Any], cid: str, course_title: str, detected_la
     ) + _language_enforcement(detected_language or s.get("language"))
 
 
+def _pass_stage(pushes: int, facts: str) -> tuple:
+    """(Message #1 instruction, Message #2 rule) for the 1 Week Pass pitch. `pushes` = how many turns the customer has
+    raised the trial / pass (conversation_handler counts them): 1 = first ask, 2 = pushback, 3+ = stop pitching.
+    The stage lives in state, so the pitch cannot loop even if the model forgets the chat; the words stay the model's own
+    (any language), so nothing is canned."""
+    if pushes <= 1:
+        return (
+            "Message #1, in the customer's own language and a warm, enthusiastic tone: (1) first say that trying us out first is a great idea; "
+            f"(2) present the 1 Week Pass as the better alternative to a single demo session: {facts}, so they can feel the real class and routine before deciding anything longer; "
+            "(3) give the reason in one short line: a single class is too short to settle into a new live routine, so a full week of classes is the fair way to judge; "
+            "(4) be honest that it is a paid pass and NEVER imply it is free; (5) answer any other question they asked. ",
+            "",
+        )
+    seen = (
+        f"The customer has now raised the trial / pass {pushes} times and the pass was ALREADY pitched in this chat: "
+        "do NOT repeat the earlier message or its wording. First judge their message by meaning: if they accept the pass or move ahead "
+        "(agree, choose a batch or teacher, ask how to pay), do NOT argue, just continue the funnel. "
+    )
+    if pushes == 2:
+        return (
+            seen + "If they object that it is paid, ask for something free, or hesitate, Message #1 in their own language: "
+            "(1) acknowledge the feeling warmly in fresh words, never defensive; "
+            "(2) give the ONE reason they have not heard yet: even a free single class only shows the teacher, because a new live routine takes more than one class to settle into, "
+            f"which is why {facts} is the practical way to try; "
+            "(3) stay honest that it is paid, never pressure, never invent a discount or a free offer. ",
+            "Message #2 (followup) must NOT repeat any earlier follow-up question in this chat: use new wording, or null if they are hesitating. ",
+        )
+    return (
+        seen + "It was also already explained, so do NOT pitch, justify or restate its value again. Otherwise Message #1, in their language: "
+        "one or two warm lines that respect their view and say the pass stays open whenever they want it, and (only if instructor demo videos appear in this prompt) "
+        "that they can watch those free demo videos meanwhile. No question, no push. ",
+        "OVERRIDE of Message #2: while they are not accepting the pass, Message #2 (followup) MUST be null. ",
+    )
+
+
 def format_system_prompt(
     state: Optional[Dict[str, Any]] = None,
     course_id: Optional[str] = None,
@@ -891,13 +926,13 @@ def format_system_prompt(
         qr_waits = pass_qr_should_wait(s, _lt, bool(_lt.get("requests_qr") or _lt.get("intent") == "PAYMENT_REQUEST"))
         qr_already_sent = slots_done and qr_decision(s, _lt, _pass_eval) == "skip"
         if (s.get("_last_turn") or {}).get("wants_pass"):
+            pass_m1, pass_m2_rule = _pass_stage(
+                int(s.get("pass_pushes") or 0),
+                f"just ₹{WEEK_PASS_PRICE} all-inclusive (GST included), valid 7 days, {cls_txt}{per_cls} with the same live instructors, in their own chosen batch and teacher",
+            )
             state_context += (
                 "- 🎟️ 1 WEEK PASS (customer wants to try the classes first). Sensationz has no free trial, but NEVER open with 'no', 'sorry' or 'we don't offer' and never sound like a rejection. "
-                "Message #1, in the customer's own language and a warm, enthusiastic tone: (1) first say that trying us out first is a great idea; "
-                f"(2) present the 1 Week Pass as the better alternative to a single demo session: just ₹{WEEK_PASS_PRICE} all-inclusive (GST included), valid 7 days, {cls_txt}{per_cls} with the same live instructors, in their own chosen batch and teacher, so they can feel the real class and routine before deciding anything longer; "
-                "(3) be honest that it is a paid pass and NEVER imply it is free; (4) answer any other question they asked. "
-                "If the pass was ALREADY offered earlier in this chat and the customer pushes back or insists on something free, do NOT repeat the same message: acknowledge their feeling warmly in fresh words, "
-                "mention they can watch the instructors' free demo videos, gently restate the value, never pressure, and if they still decline accept gracefully and leave the door open. "
+                + pass_m1
                 + (
                     "Message #2 (followup): ALL details (course, timing, instructor, days) are ALREADY settled, so ask NOTHING about them or about the package. "
                     "The customer is still deciding, so NO payment QR is sent with this message: do NOT say a QR is attached or below. "
@@ -911,7 +946,7 @@ def format_system_prompt(
                     "a payment QR for the pass is sent right below your message, so the followup may only offer help paying with it (or be null). "
                     if slots_done else
                     "Message #2 (followup): ask for the next missing detail (course / batch timing / instructor). "
-                ) +
+                ) + pass_m2_rule +
                 "The pass IS their package: NEVER ask for package duration, NEVER list other packages, NEVER mention the app's Trial Links.)\n"
             )
         else:

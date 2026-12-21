@@ -112,7 +112,6 @@
             "name": "Fitness",
             "aliases": [
                 "fitness",
-                "zumba",
                 "aerobics",
                 "cardio",
                 "weight loss workout",
@@ -120,8 +119,9 @@
                 "workout"
             ],
             "has_full_kb": false,
-            "gst_percentage": 18,
-            "description": "Full-body fitness, dynamic Zumba, and aerobic workouts for weight loss and stamina."
+            "kb_file": "data/courses/fitness.json",
+            "gst_percentage": 5,
+            "description": "Live online fitness classes: aerobics, Bhangra fitness, Tabata, body weight training, stretching and meditation."
         },
         {
             "id": "yoga",

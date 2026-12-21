@@ -170,6 +170,7 @@ def apply_week_pass(state: Dict[str, Any], flags: Dict[str, Any]) -> None:
         pkg = state.get("package")
         if pkg and pkg != WEEK_PASS:
             state["pass_interest"] = False      # they chose a regular package: the pass is off the table
+            state["pass_pushes"] = 0
             return
         if pkg:
             return

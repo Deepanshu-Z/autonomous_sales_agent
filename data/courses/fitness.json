@@ -1,0 +1,210 @@
+{
+  "_meta": {
+    "version": "3.1",
+    "course": "fitness",
+    "document_status": "active",
+    "language_support": ["en", "hi"],
+    "last_updated": "2026",
+    "note": "Course-specific data only. Organization, access platforms, universal payment/policy/support/AI-rule fields are merged in from global.json by kb_loader — do not re-add them here."
+  },
+  "course_overview": {
+    "name": "Online Live Interactive Fitness",
+    "mode": "Online Only",
+    "platform": "Sensationz App",
+    "class_access_note": "The class link is provided in the Sensationz App, and the live class is taken on Google Meet.",
+    "class_format": "Live and interactive",
+    "class_days": "Monday to Friday (5 days per week)",
+    "weekend_classes": false,
+    "session_duration_minutes": 60,
+    "minimum_age_years": 5,
+    "batch_size_range": "35 to 50 students",
+    "class_language": ["English", "Hindi"],
+    "duration_options": ["1 Month", "3 Months", "6 Months", "1 Year"],
+    "available_from_anywhere": true,
+    "recordings_available": false,
+    "certificate_provided": false
+  },
+  "pricing": {
+    "currency": "INR",
+    "gst_included_in_listed_price": false,
+    "gst_percentage": 5,
+    "gst_added_at": "Checkout",
+    "offer_mechanism": "Coupon code applied at checkout",
+    "beginner_recommendation": "1 Month package",
+    "packages": [
+      {
+        "duration": "1 Month",
+        "duration_code": "1M",
+        "base_price": 500,
+        "offer_price": 300,
+        "gst_slab": "5%",
+        "coupon_code": "CFIT300",
+        "gst_on_offer": 15,
+        "total_with_gst_offer": 315,
+        "per_day_offer": "Rs.10/day"
+      },
+      {
+        "duration": "3 Months",
+        "duration_code": "3M",
+        "base_price": 1200,
+        "offer_price": 600,
+        "gst_slab": "5%",
+        "coupon_code": "CFIT600",
+        "gst_on_offer": 30,
+        "total_with_gst_offer": 630,
+        "per_day_offer": "Rs.6.7/day"
+      },
+      {
+        "duration": "6 Months",
+        "duration_code": "6M",
+        "base_price": 2100,
+        "offer_price": 900,
+        "gst_slab": "5%",
+        "coupon_code": "CFIT900",
+        "gst_on_offer": 45,
+        "total_with_gst_offer": 945,
+        "per_day_offer": "Rs.5/day"
+      },
+      {
+        "duration": "1 Year",
+        "duration_code": "1Y",
+        "base_price": 3500,
+        "offer_price": 1000,
+        "gst_slab": "5%",
+        "coupon_code": "CFIT1000",
+        "gst_on_offer": 50,
+        "total_with_gst_offer": 1050,
+        "per_day_offer": "Rs.2.7/day"
+      }
+    ],
+    "note": "5% GST is applicable at checkout; listed base prices and offer prices are exclusive of 5% GST."
+  },
+  "batch_timings": {
+    "total_batches": 8,
+    "flexibility_at_enrollment": "Timing can be changed once a month, directly from the Sensationz App",
+    "classes_per_day": 1,
+    "batches": [
+      {
+        "slot": "Morning",
+        "days": "Monday to Friday",
+        "time_24h": "06:00-07:00",
+        "time_12h": "6:00 AM to 7:00 AM",
+        "instructors": ["Anjali"]
+      },
+      {
+        "slot": "Morning",
+        "days": "Monday to Friday",
+        "time_24h": "07:00-08:00",
+        "time_12h": "7:00 AM to 8:00 AM",
+        "instructors": ["Anjali"]
+      },
+      {
+        "slot": "Morning",
+        "days": "Monday to Friday",
+        "time_24h": "08:00-09:00",
+        "time_12h": "8:00 AM to 9:00 AM",
+        "instructors": ["Raja"]
+      },
+      {
+        "slot": "Morning",
+        "days": "Monday to Friday",
+        "time_24h": "11:00-12:00",
+        "time_12h": "11:00 AM to 12:00 PM",
+        "instructors": ["Raja"]
+      },
+      {
+        "slot": "Evening",
+        "days": "Monday to Friday",
+        "time_24h": "16:00-17:00",
+        "time_12h": "4:00 PM to 5:00 PM",
+        "instructors": ["Lokesh"]
+      },
+      {
+        "slot": "Evening",
+        "days": "Monday to Friday",
+        "time_24h": "17:00-18:00",
+        "time_12h": "5:00 PM to 6:00 PM",
+        "instructors": ["Lokesh"]
+      },
+      {
+        "slot": "Evening",
+        "days": "Monday to Friday",
+        "time_24h": "18:00-19:00",
+        "time_12h": "6:00 PM to 7:00 PM",
+        "instructors": ["Lokesh"]
+      },
+      {
+        "slot": "Evening",
+        "days": "Monday to Friday",
+        "time_24h": "19:00-20:00",
+        "time_12h": "7:00 PM to 8:00 PM",
+        "instructors": ["Lokesh"]
+      }
+    ],
+    "earliest_batch": "6:00 AM to 7:00 AM",
+    "latest_batch": "7:00 PM to 8:00 PM"
+  },
+  "teachers": [
+    {
+      "name": "Anjali",
+      "assigned_batches": ["6:00 AM to 7:00 AM", "7:00 AM to 8:00 AM"]
+    },
+    {
+      "name": "Raja",
+      "assigned_batches": ["8:00 AM to 9:00 AM", "11:00 AM to 12:00 PM"]
+    },
+    {
+      "name": "Lokesh",
+      "assigned_batches": [
+        "4:00 PM to 5:00 PM",
+        "5:00 PM to 6:00 PM",
+        "6:00 PM to 7:00 PM",
+        "7:00 PM to 8:00 PM"
+      ]
+    }
+  ],
+  "syllabus": {
+    "learning_format": "Live fitness workouts covering the topics below.",
+    "topics_covered": [
+      "Aerobics (squats, sit-ups, lunges, legs and thighs, arms and body-fat exercises)",
+      "Bhangra Fitness Fun",
+      "Tabata Workout",
+      "Dumbbell Exercise",
+      "Legs Workout",
+      "Floor Exercise",
+      "Full Body Stretching",
+      "Skipping",
+      "Full Body Workout",
+      "Face Exercise",
+      "Chest, Shoulder and Back Exercise",
+      "Cross-Fit and Upper Body Cardio",
+      "Body Weight Training",
+      "Meditation"
+    ]
+  },
+  "course_benefits": {
+    "focus_areas": [
+      "Full-body fitness and stamina",
+      "Cardio, strength and body-weight training",
+      "Stretching and flexibility",
+      "Meditation for relaxation"
+    ],
+    "disclaimer": "These are course focus areas, not guaranteed results (such as a fixed amount of weight loss) and not medical claims."
+  },
+  "what_to_keep_ready": [
+    "No equipment required",
+    "Comfortable workout clothing",
+    "Open space to move freely",
+    "Stable internet connection"
+  ],
+  "enrollment": {
+    "batches_start": "Ongoing — enroll anytime"
+  },
+  "not_offered": {
+    "other": [
+      "Course completion certificate",
+      "Class recordings"
+    ],
+    "medical_advice_note": "AI must NOT provide personalized medical diagnoses, treatment, cure claims, diet plans or exercise prescriptions, and must not promise weight-loss results."
+  }
+}

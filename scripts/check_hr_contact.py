@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 # Before any src import: .env points at the live database. load_dotenv never overrides what is already set.
 for _key in ("SUPABASE_URL", "SUPABASE_KEY", "REDIS_URL", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN",
-             "OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "HR_PHONE"):
+             "OPENROUTER_API_KEY", "HR_PHONE"):
     os.environ[_key] = ""
 os.environ["OPENAI_API_KEY"] = "offline-check"
 
@@ -118,10 +118,9 @@ async def part3():
         return "hr", "Hinglish"
 
     tasks._meta_dm_intent = hr_intent
-    for mode in ("on", "log"):
-        SENT.clear()
-        got = await tasks._meta_gate("ig_1001", "job chahiye", [], {"language": "English"}, mode, False, time.time(), {})
-        assert got is None and not SENT, (mode, got, SENT)  # on to the AI path, whose extractor + DM check decide
+    SENT.clear()
+    got = await tasks._meta_gate("ig_1001", "job chahiye", [], {"language": "English"}, False, time.time(), {})
+    assert got is None and not SENT, (got, SENT)  # on to the AI path, whose extractor + DM check decide
     print("OK 3: an Instagram / Facebook \"hr\" message is not handed to a sales agent or ignored: the AI path decides")
 
 

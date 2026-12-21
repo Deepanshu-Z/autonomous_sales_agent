@@ -30,7 +30,9 @@ from supabase import create_client
 
 from src.services.interakt import send_text_message_async, send_video_message_async
 from src.services.agent_handoff import assign_lead_to_available_agent_async
-from src.state.chat_state import mark_escalated_async, is_at_qr_stage, get_user_state, save_user_state, is_ai_killed
+from src.state.chat_state import (
+    mark_escalated_async, is_at_qr_stage, get_user_state, save_user_state, is_ai_killed, SILENT_TIMEOUT_REASON,
+)
 from src.state.payment_status import is_payment_verified
 from src.state.chat_history import save_message_async
 from src.state.csv_logger import log_message_async
@@ -211,7 +213,7 @@ async def process_single_lead(row: dict, now_ts: float):
             escalated = bool(agent)
             reply = decision.message
             if escalated:
-                await mark_escalated_async(phone)
+                await mark_escalated_async(phone, reason=SILENT_TIMEOUT_REASON)
                 if reply:
                     res = await send_text_message_async(phone, reply)
                     is_failed = isinstance(res, dict) and "error" in res
@@ -231,6 +233,7 @@ async def process_single_lead(row: dict, now_ts: float):
             state["next_followup_due_at"] = None
             state["is_escalated"] = escalated
             if escalated:
+                state["escalation_reason"] = SILENT_TIMEOUT_REASON
                 state["assigned_agent_email"] = agent
                 state["already_assigned"] = True
                 state["assigned_at"] = int(time.time())

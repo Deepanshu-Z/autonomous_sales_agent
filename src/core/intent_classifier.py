@@ -70,7 +70,7 @@ def is_one_on_one_request(text: str) -> bool:
 # ── Instagram / Facebook DMs: only course enquiries get a sales reply (WhatsApp never calls this) ────
 DM_INTENTS = ("course", "greeting", "team", "hr", "spam", "ignore")
 
-_DM_INTENT_PROMPT = """You sort Instagram / Facebook messages sent to Sensationz, which sells live online classes (yoga, kathak, dance, Zumba, guitar, keyboard, music, drawing, acting, spoken English, face yoga) and runs events such as Kathak Utsav.
+_DM_INTENT_PROMPT = """You sort customer messages sent to Sensationz, which sells live online classes (yoga, kathak, dance, Zumba, guitar, keyboard, music, drawing, acting, spoken English, face yoga) and runs events such as Kathak Utsav.
 
 Judge the LATEST message by its meaning, in any language, script or spelling. The earlier turns are context only: a short reply to something we asked is an answer to it.
 
@@ -128,8 +128,9 @@ async def classify_dm_async(text: str, history: Optional[list] = None, stage: st
             [SystemMessage(content=_DM_INTENT_PROMPT), HumanMessage(content=context)]
         )
         data = json.loads(response.content.strip().strip("`").removeprefix("json"))
-        if data.get("intent") in DM_INTENTS:
-            return data["intent"], str(data.get("language") or "")
+        intent = str(data.get("intent") or "").strip().lower()
+        if intent in DM_INTENTS:
+            return intent, str(data.get("language") or "")
     except Exception as exc:
         print(f"[intent_classifier] DM intent check failed, treating as a course enquiry: {type(exc).__name__}: {exc}")
     return "course", ""
@@ -169,6 +170,7 @@ def _empty_flags() -> Dict[str, Any]:
         "wants_stop_messaging": False,
         "wants_one_on_one": False,
         "wants_hr": False,
+        "spam_signal": "none",
         "customer_intent": "QUESTION",
         "question_summary": None,
         "detected_language": "English",
@@ -467,6 +469,12 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
 28. "time_is_reference_only":
    - boolean, default false. Set true when the LATEST message mentions a class time ONLY to point at the teacher, class or video it is asking about (e.g. "what is the experience of the madam who takes the 7 pm class", "send the video of the 6 am teacher", "7 baje wali class ki fees?"), in ANY language or script. false whenever the customer chooses, wants, asks to join or asks to change to that time, answers which time suits them, or you are unsure. Judge by MEANING.
 
+29. "spam_signal":
+   - string, one of "none" | "spam" | "ignore", default "none". Judge by MEANING in ANY language or script (including Hindi, Hinglish, and regional languages); never treat a genuine enquiry as spam/ignore just because it is in a regional Indian language or fancy Unicode font.
+   - "none": anything about joining classes, fees, timings, payments, stop/opt-out, HR/teaching jobs, complaints/refunds (even angry/rude accusations demanding a refund), existing-student/event questions, short replies/answers to a prior bot question ("ok", "yes", "hi", "7", "3"), `[MEDIA:...]` payment-app receipts (Paytm/PhonePe/BHIM/super.money/Canara/GPay auto-appended promo captions), or WhatsApp `catalog_id` order payloads.
+   - "spam" (in ANY language, incl. Hinglish): unwanted promo/AI-video/content-creator/editing/marketing/B2B/collab/commission-to-promote pitches (a student asking for a referral/group discount to join with friends is "none"), follow/like/subscribe requests, unrelated links or broadcast forwards, crypto/lottery/betting/loan scams, or flirting/sexual/vulgar requests (e.g. "xxx", explicit slurs or sexual favors without a refund complaint).
+   - "ignore" (in ANY language, incl. Hindi/Hinglish): meaningless keyboard gibberish (incl. 1-2 random letters with no answer context, e.g. "xk", "z"), foreign-language text unrelated to our classes (e.g. unrelated news/sentences), pure compliments/appreciation with no question (e.g. "very nice video", "laajawab performance"), or wrong-recipient / accidental messages (e.g. "wrong number", "bhai packet gate pe rakh dena", unrelated order/delivery messages). When genuinely unsure whether it could be a class enquiry, use "none".
+
 RESPOND ONLY WITH STRICT JSON matching this schema:
 {
   "app_installed_stated": "confirmed" | "denied" | "unmentioned",
@@ -492,6 +500,7 @@ RESPOND ONLY WITH STRICT JSON matching this schema:
   "requests_human_agent": boolean,
   "wants_phone_call": boolean,
   "wants_hr": boolean,
+  "spam_signal": "none" | "spam" | "ignore",
   "is_coupon_requested": boolean,
   "is_disinterested": boolean,
   "is_complaint_or_refund": boolean,
@@ -537,6 +546,7 @@ Rules:
 - wants_schedule_change is true when the LATEST message wants or insists on a class time / teacher / days / start date different from the batch they already have, or says it does not suit them, including transcript-dependent follow-ups ("you said yes", "you told me that time"); false for questions about their own class, plain acknowledgements, and simply attending or starting their existing batch ("from today").
 - Words like ok, yes, sir, mam, plz, pls, thanks do not make a message Hinglish; judge the whole message. language_unclear is true for acknowledgements, numbers/times, names, emails, single words, emojis (keep the earlier language); false when there are enough real words or an explicit language request.
 - Set question_summary only for QUESTION. Set conversation_summary to a short factual summary or null.
+- spam_signal: "none" | "spam" | "ignore" (default "none"). Judge by MEANING in ANY language/script (never flag a genuine enquiry just because it is in an Indian regional language or fancy Unicode font). "none" for anything about classes, fees, timings, payments, stop/opt-out, HR/teaching jobs, complaints/refunds (even angry refund accusations), existing-student/event questions, short replies/answers to a prior bot question ("ok", "yes", "hi", "7", "3"), `[MEDIA:...]` payment-app receipts (Paytm/PhonePe/BHIM/super.money/Canara/GPay promo captions), or WhatsApp `catalog_id` order payloads. "spam" (any language, incl. Hinglish) for unwanted promo/AI-video/editing/marketing/B2B/collab/commission-to-promote pitches (a student asking for a referral/group discount to join with friends is "none"), follow/like/subscribe requests, unrelated links or broadcast forwards, crypto/lottery/betting/loan scams, or flirting/sexual/vulgar requests ("xxx", sexual favors/slurs without a refund complaint). "ignore" (any language, incl. Hindi/Hinglish) for meaningless keyboard gibberish (incl. 1-2 random letters with no answer context like "xk", "z"), unrelated foreign-language text, pure compliments with no question ("very nice video", "laajawab performance"), or wrong-recipient/accidental messages ("wrong number", "bhai packet gate pe rakh dena", unrelated order/delivery messages). When genuinely unsure if it could be an enquiry, use "none".
 
 Return exactly this schema, using null for unknown strings and false for unknown booleans:
 {
@@ -563,6 +573,7 @@ Return exactly this schema, using null for unknown strings and false for unknown
   "requests_human_agent": boolean,
   "wants_phone_call": boolean,
   "wants_hr": boolean,
+  "spam_signal": "none" | "spam" | "ignore",
   "is_coupon_requested": boolean,
   "is_disinterested": boolean,
   "is_complaint_or_refund": boolean,
@@ -705,6 +716,9 @@ async def extract_intent_and_state_changes(
 
         if clean["wants_hr"]:  # the HR number goes out only when a second, differently-scoped check agrees: a real enquiry is never sent to HR on one model's say-so
             clean["wants_hr"] = (await classify_dm_async(text, history))[0] == "hr"
+
+        spam_val = str(clean.get("spam_signal") or "none").strip().lower()
+        clean["spam_signal"] = spam_val if spam_val in ("none", "spam", "ignore") else "none"
 
         clean["wants_app_guide"] = bool(clean.get("wants_app_guide") or data.get("wants_app_video_guide"))
         clean["wants_app_video_guide"] = clean["wants_app_guide"]
@@ -1986,6 +2000,7 @@ def apply_extraction_to_state(state: Dict[str, Any], flags: Dict[str, Any]) -> D
         "wants_stop_messaging": flags.get("wants_stop_messaging", False),
         "wants_one_on_one": flags.get("wants_one_on_one", False),
         "wants_hr": flags.get("wants_hr", False),
+        "spam_signal": flags.get("spam_signal", "none"),
         "cannot_access_classes": flags.get("cannot_access_classes", False),
         "paid_change_requested": flags.get("paid_change_requested", False),
         "unoffered_type": flags.get("unoffered_type"),

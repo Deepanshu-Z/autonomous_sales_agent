@@ -1,5 +1,5 @@
 """Simulator: the REAL Instagram / Facebook bot (gate -> extractor -> reply -> state -> follow-up sweeper) talking to a
-stand-in for gpt-4o-mini. Nothing is sent, no API / Supabase / Redis / Telegram is reached.
+stand-in for gpt-4o-mini. Nothing is sent, no API / Supabase / Redis is reached.
 
 What is real:   every line of src/ that runs between "a DM arrives" and "the bot has answered or stayed silent".
 What is faked:  only the model. `Gpt4oMini` is a drop-in for ChatOpenAI(model="gpt-4o-mini"): the same `ainvoke(messages)`
@@ -29,7 +29,7 @@ QUIET = "-q" in sys.argv
 
 # Before any src import: .env points at the live database. load_dotenv never overrides what is already set.
 for _key in ("SUPABASE_URL", "SUPABASE_KEY", "REDIS_URL", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN",
-             "OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "HR_PHONE"):
+             "OPENROUTER_API_KEY", "HR_PHONE"):
     os.environ[_key] = ""
 os.environ["OPENAI_API_KEY"] = "offline-check"
 for _p in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):  # a dead proxy: any stray HTTP call fails instead of costing money
@@ -145,16 +145,6 @@ class _AsyncRedis:
     async def delete(self, k): KV.pop(k, None)
 
 
-class _Telegram:
-    def __init__(self, *a, **k): pass
-    async def __aenter__(self): return self
-    async def __aexit__(self, *a): return False
-
-    async def post(self, url, json=None):
-        ALERTS.append(json["text"])
-        return SimpleNamespace(status_code=200, text="ok")
-
-
 async def _send(phone, msg, *a, **k): SENT.append(msg); return True
 async def _send_media(phone, url, *a, **k): SENT.append(f"[MEDIA] {url}"); return True
 async def _save_message(phone, role, text, *a, **k): HISTORY.setdefault(phone, []).append({"role": role, "content": text})
@@ -171,8 +161,7 @@ async def _fast_sleep(delay, result=None):  # the bot sleeps to look human; the 
 
 cs.redis_conn = chat_history.redis_conn = ah.redis_conn = _Redis()
 redis_client.get_async_redis_connection = tasks.get_async_redis_connection = lambda: _AsyncRedis()
-agent_summary.httpx = SimpleNamespace(AsyncClient=_Telegram)
-agent_summary.get_recent_history_async = tasks.get_recent_history_async = _history
+tasks.get_recent_history_async = _history
 tasks.save_message_async = ah.save_message_async = ch.save_message_async = _save_message
 tasks.send_text_message_async = ah.send_text_message_async = ch.send_text_message_async = _send
 for _name in ("send_image_message_async", "send_video_message_async", "send_document_message_async"):
@@ -183,7 +172,6 @@ tasks.assign_chat_to_agent_async = _noop
 ah.assign_chat_to_agent_detailed_async = _assign
 tasks.log_lead_action = lead_logger.log_lead_action = lambda *a, **k: None
 meta_client.get_lead_name_async = _noop
-os.environ["TELEGRAM_BOT_TOKEN"], os.environ["TELEGRAM_CHAT_ID"] = "sim-token", "-100"
 asyncio.sleep = _fast_sleep
 
 worker.supabase = SimpleNamespace(table=lambda name: SimpleNamespace(
@@ -647,8 +635,8 @@ async def run_media():
         fresh_lead(phone, mid=False)
         await say(phone, T("Mujhe aapki team se baat karni hai", "team", "HANDOFF"))
         sent = await say(phone, T(text, "course", "SILENT"))
-        print(f"   lead {kind:<20}-> AI silent: {not sent}, team alerted: {len(ALERTS)}")
-        assert not sent and len(ALERTS) == 1, (kind, sent, ALERTS)
+        print(f"   lead {kind:<20}-> AI silent: {not sent}")
+        assert not sent, (kind, sent)
 
     print("\n4. A STRANGER'S FIRST MESSAGE IS A VOICE NOTE, AND A PAID LEAD WHO STILL OWES THEIR NUMBER SENDS A SCREENSHOT")
     phone = "ig_8300"

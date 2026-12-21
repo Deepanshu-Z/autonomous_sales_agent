@@ -84,7 +84,7 @@ class _Req:
 
 
 async def _enqueue(phone, text, referral=None): enqueued.append((phone, text))
-async def _escalate(user_key): escalated.append(user_key)
+async def _escalate(user_key, reason=None): escalated.append((user_key, reason))
 
 
 meta_routes.add_message_to_batch_async = _enqueue
@@ -106,7 +106,7 @@ for value in ("true", "1", "YES"):
 
 os.environ["META_LOG_ONLY"] = "False"
 bg = _receive()
-assert len(bg.tasks) == 1 and enqueued == [("ig_u9", "hi")] and escalated == ["ig_u9"], (bg.tasks, enqueued, escalated)
+assert len(bg.tasks) == 1 and enqueued == [("ig_u9", "hi")] and escalated == [("ig_u9", "meta: standby")], (bg.tasks, enqueued, escalated)
 
 # ── media: Meta needs 9-26 s to fetch a video, so the real HTTP call must not use the 12 s default ──
 import httpx

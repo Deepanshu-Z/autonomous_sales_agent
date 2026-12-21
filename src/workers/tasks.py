@@ -44,10 +44,12 @@ from src.state.chat_state import (
     is_user_asking_question,
     matches_any,
     advance_stage,
+    update_spam_state,
+    SILENT_TIMEOUT_REASON,
 )
 from src.services.redis_client import get_redis_connection, get_async_redis_connection
 from src.core.sales_followup import get_sales_followup
-from src.services.agent_summary import send_agent_summary_async, alert_team_async
+from src.services.agent_summary import send_agent_summary_async
 from src.services.agent_handoff import execute_agent_handoff_async, get_next_agent_email
 from src.core.refusal_engine import evaluate_refusal_async
 from src.core.contextual_followup import generate_contextual_followup_async
@@ -788,9 +790,8 @@ async def handle_ai_reply_async(phone: str, text: str, history: list, start_time
 
 
 # ---------------------------------------------------------------------------
-# Instagram / Facebook: only course enquiries get a sales reply (WhatsApp is never gated)
+# Unified spam gate: IG/FB classify_dm_async; WhatsApp free pre-checks (LLM spam_signal runs inside extractor)
 # ---------------------------------------------------------------------------
-META_MUTED_ALERT_GAP_SEC = 3600
 _TEAM_WILL_REPLY = {
     "english": "Our team will reply to you shortly 🙏",
     "hinglish": "Hamari team aapko jald hi reply karegi 🙏",
@@ -798,67 +799,84 @@ _TEAM_WILL_REPLY = {
 }
 
 
+def _is_emoji_only_spam(text: str, history: list, has_course: bool) -> bool:
+    if any(c.isalnum() for c in text):
+        return False
+    previous = next((t.get("content") or "" for t in reversed(history) if t.get("role") == "user"), None)
+    return not has_course or (previous is not None and not any(c.isalnum() for c in previous))
+
+
+async def _has_course(phone: str, history: list, state: dict) -> bool:
+    commented_course = False
+    if is_meta_user_key(phone):
+        from src.core.meta_loader import get_commenter_note_async
+        commented_course = bool((await get_commenter_note_async(phone)).get("course"))
+    return bool(
+        state.get("course")
+        or commented_course
+        or any(kb_loader.detect_course_from_text(t.get("content")) for t in history if t.get("role") == "user")
+    )
+
+
 async def _meta_dm_intent(text: str, history: list, state: dict, has_course: bool, ad_click: bool = False) -> tuple:
     """(intent, language): the cases that need no model first, then the classifier."""
-    if _MEDIA_TAG.search(text) and not _MEDIA_TAG.sub("", text).strip():  # only photos / voice notes / videos, no typed words
+    if _MEDIA_TAG.search(text) and (
+        not _MEDIA_TAG.sub("", text).strip() or is_protected_from_agent_assignment(state)[0]
+    ):  # media-only, or any media (incl. captioned payment receipts) from paid / QR-sent leads
         return "media", ""
-    if ad_click or (parse_mobile_number(text) and not any(c.isalpha() for c in text)):
+    if ad_click:  # skips LLM and keeps dm_engaged False until a real non-ad message arrives
+        return "ad_click", ""
+    if parse_mobile_number(text) and not any(c.isalpha() for c in text):
         return "course", ""
-    if not any(c.isalnum() for c in text):  # only emoji / punctuation
-        previous = next((t.get("content") or "" for t in reversed(history) if t.get("role") == "user"), None)
-        if not has_course or (previous is not None and not any(c.isalnum() for c in previous)):
-            return "ignore", ""  # stops the emoji back-and-forth
+    if _is_emoji_only_spam(text, history, has_course):
+        return "ignore", ""  # stops the emoji back-and-forth
     stage = "paid" if is_payment_verified(state) else "qr_pending" if is_at_qr_stage(state) else ""
     return await classify_dm_async(text, history, stage)
 
 
-SPAM_STREAK_KILL = 5  # ponytail: a plain run of non-course DMs; a per-lead score would cope with spam that slips in the odd real-looking line
-
-
 async def _spam_check(phone: str, text: str, state: dict, intent: str):
-    """
-    Keeps the lead's run of non-course DMs and says why the AI should be switched off for good (the CRM kill), else None.
-    Clear spam (a like / subscribe / friend request, a pitch) ends it at once; noise (emoji, gibberish, compliments)
-    after SPAM_STREAK_KILL in a row. A course / team / HR message resets the run, and a lead who has sent one is never
-    killed for a single spam line. Paid and QR-sent leads are never killed.
-    """
-    engaged = intent in ("course", "team", "hr")
-    before = int(state.get("ignored_streak") or 0)
-    streak = 0 if engaged or intent == "greeting" else before + 1
-    changed = streak != before or (engaged and not state.get("dm_engaged"))
-    state["ignored_streak"] = streak
-    state["dm_engaged"] = bool(state.get("dm_engaged") or engaged)
-    why = None
-    if intent == "spam" and not state["dm_engaged"]:
-        why = "clear spam"
-    elif streak >= SPAM_STREAK_KILL:
-        why = f"{streak} messages in a row, none a course enquiry"
+    """Updates spam/noise streaks via chat_state.update_spam_state and persists when changed."""
+    why, changed = update_spam_state(state, intent)
     if changed:
         await save_user_state_async(phone, state)
-    return None if why and is_protected_from_agent_assignment(state)[0] else why
+    return why
+
+
+async def _handle_whatsapp_fast_gate(phone: str, text: str, history: list, state: dict, ad_click: bool):
+    """Free deterministic pre-checks for WhatsApp (0ms, no LLM): emoji-only drop/strike, phone engagement, ad_click/media pass-through."""
+    if _MEDIA_TAG.search(text) and (
+        not _MEDIA_TAG.sub("", text).strip() or is_protected_from_agent_assignment(state)[0]
+    ):
+        return None
+    if ad_click:
+        return None
+    if parse_mobile_number(text) and not any(c.isalpha() for c in text):
+        await _spam_check(phone, text, state, "course")
+        return None
+    has_course = await _has_course(phone, history, state)
+    if _is_emoji_only_spam(text, history, has_course):
+        why = await _spam_check(phone, text, state, "ignore")
+        if why:
+            await asyncio.to_thread(kill_ai, phone, "auto: spam")
+            return "IGNORED", f"Spam: AI switched off ({why})"
+        return "IGNORED", "Emoji-only message skipped"
+    return None
 
 
 async def _meta_gate(phone: str, text: str, history: list, state: dict, ad_click: bool,
-                     start_time: float, referral: dict):
+                     start_time: float, referral: dict, precomputed: tuple = None, has_course: bool = None):
     """
-    Acts on an Instagram / Facebook DM that is not a course enquiry (always on; WhatsApp never calls this).
+    Acts on an Instagram / Facebook DM that is not a course enquiry.
     Returns (action, reason) for the lead log, or None to carry on with the usual AI reply.
     """
-    from src.core.meta_loader import get_commenter_note_async
-    # A course lead, even with none saved: they commented on a class post, or have named a course before. It keeps
-    # a later "hi" (or an "ok" the model reads as a greeting) from being met with silence.
-    has_course = bool(
-        state.get("course")
-        or (await get_commenter_note_async(phone)).get("course")
-        or any(kb_loader.detect_course_from_text(t.get("content")) for t in history if t.get("role") == "user")
-    )
-    intent, language = await _meta_dm_intent(text, history, state, has_course, ad_click)
-    if intent == "media":  # never spam, never "engaged", not counted in the streak: the AI path says it cannot read it
+    if has_course is None:
+        has_course = await _has_course(phone, history, state)
+    intent, language = precomputed if precomputed is not None else await _meta_dm_intent(text, history, state, has_course, ad_click)
+    if intent in ("media", "ad_click"):  # media: AI says it cannot read it; ad_click: welcome runs without marking dm_engaged
         return None
     why = await _spam_check(phone, text, state, intent)
     if why:
         await asyncio.to_thread(kill_ai, phone, "auto: spam")  # the CRM switch: only the CRM can resume it
-        await alert_team_async(phone, f"AI switched off automatically: {why}", text)
         return "IGNORED", f"Spam: AI switched off ({why})"
     # "hr" is not a handoff or an ignore: the AI path decides (its extractor + this check must agree) and sends the HR number
     if intent in ("course", "hr") or (intent == "greeting" and has_course):
@@ -877,27 +895,8 @@ async def _meta_gate(phone: str, text: str, history: list, state: dict, ad_click
             phone, user_reply_text=line, escalation_reason="Not a course enquiry: needs a person",
             start_time=start_time, send_connecting_notice=False,
         )
-        return "REPLIED", "Needs a person: handed to the team" if told else "Needs a person: team alert failed"
+        return "REPLIED", "Needs a person: handed to the team" if told else "Needs a person: handoff failed"
     return "IGNORED", f"Not a course enquiry ({intent})"
-
-
-async def _alert_muted_dm(phone: str, text: str, history: list, state: dict) -> None:
-    """A muted chat gets no reply: tell the team someone is waiting, at most hourly (always for a phone number)."""
-    intent, _ = await _meta_dm_intent(text, history, state, bool(state.get("course")))
-    if intent not in ("course", "team", "media"):
-        return
-    ar = get_async_redis_connection()
-    key = f"meta_muted_alert:{phone}"
-    try:
-        if not parse_mobile_number(text) and await ar.get(key):
-            return
-    except Exception as e:
-        print(f"[tasks] {phone}: muted-alert cooldown unreadable, alerting anyway: {e}")
-    if await alert_team_async(phone, "Waiting for a reply (the AI is muted in this chat)", text):
-        try:
-            await ar.set(key, "1", ex=META_MUTED_ALERT_GAP_SEC)
-        except Exception as e:
-            print(f"[tasks] {phone}: muted-alert cooldown not saved: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -1026,6 +1025,8 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
     )
 
     # Check escalation
+    precomputed_intent = None
+    has_course = None
     if await is_escalated_async(phone):
         is_trial_acceptance = bool(
             re.search(r"^\s*(yes|haan|ha|sure|yeah|free trial|yes free trial|yes\. free trial)\s*$", (text or "").strip(), re.IGNORECASE)
@@ -1035,12 +1036,33 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
                 if m.get("role") == "assistant"
             )
         )
-        if is_target_ad_inquiry or is_trial_acceptance:
+        # Only IG/FB auto-resume on silent_timeout; on WhatsApp an Interakt sales agent owns the chat.
+        is_timeout_escalation = is_meta_user_key(phone) and state.get("escalation_reason") == SILENT_TIMEOUT_REASON
+        should_resume = is_target_ad_inquiry or is_trial_acceptance
+        if not should_resume and is_timeout_escalation:
+            has_course = await _has_course(phone, history, state)
+            precomputed_intent = await _meta_dm_intent(text, history, state, has_course, is_target_ad_inquiry)
+            intent = precomputed_intent[0]
+            if intent in ("course", "hr", "ad_click") or (intent == "greeting" and has_course):
+                should_resume = True
+        if should_resume:
             from src.state.chat_state import clear_escalation_async
             await clear_escalation_async(phone)
             state["is_escalated"] = False
-            print(f"[3] 🔓 ACTION   : {phone} -> Auto-unescalated (new ad inquiry or trial acceptance)")
+            state["escalation_reason"] = None
+            why_resume = (
+                "silent timeout lead returned with a course message"
+                if is_timeout_escalation and not (is_target_ad_inquiry or is_trial_acceptance)
+                else "new ad inquiry or trial acceptance"
+            )
+            print(f"[3] 🔓 ACTION   : {phone} -> Auto-unescalated ({why_resume})")
         else:
+            if is_timeout_escalation and precomputed_intent and precomputed_intent[0] in ("spam", "ignore"):
+                why = await _spam_check(phone, text, state, precomputed_intent[0])
+                if why:
+                    await asyncio.to_thread(kill_ai, phone, "auto: spam")
+                    log_lead_action(lead_no=phone, lead_details=lead_details, action_taken="IGNORED", reason=f"Spam: AI switched off ({why})")
+                    return
             print(f"[3] 👤 ACTION   : {phone} -> Already escalated to agent (AI staying out)")
             print("="*80 + "\n")
             log_lead_action(
@@ -1049,9 +1071,23 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
                 action_taken="IGNORED",
                 reason="Already escalated to human agent (AI staying out)",
             )
-            if is_meta_user_key(phone):
-                await _alert_muted_dm(phone, text, history, state)
             return
+
+    # Gate runs BEFORE OWNER_EMAIL assignment (so spam / emoji-only never get assigned in Interakt).
+    # IG/FB use classify_dm_async; WhatsApp uses free deterministic checks here and spam_signal inside the existing extractor.
+    if is_meta_user_key(phone):
+        handled = await _meta_gate(
+            phone, text, history, state, is_target_ad_inquiry, start_time, referral,
+            precomputed=precomputed_intent, has_course=has_course,
+        )
+    else:
+        handled = await _handle_whatsapp_fast_gate(phone, text, history, state, is_target_ad_inquiry)
+    if handled:
+        action, reason = handled
+        print(f"[3] 🚦 ACTION   : {phone} -> {reason}")
+        print("="*80 + "\n")
+        log_lead_action(lead_no=phone, lead_details=lead_details, action_taken=action, reason=reason)
+        return
 
     # Assign to Supreme Owner for monitoring (Interakt only): on first contact, and again on an
     # ad re-inquiry when the chat is still sitting with a previous sales agent.
@@ -1067,17 +1103,6 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
         else:
             state["already_assigned"] = True
             await save_user_state_async(phone, state)
-
-    # Instagram/Facebook: only course enquiries get a sales reply. Before the trigger words below, so that
-    # "support my page" is read by meaning.
-    if is_meta_user_key(phone):
-        handled = await _meta_gate(phone, text, history, state, is_target_ad_inquiry, start_time, referral)
-        if handled:
-            action, reason = handled
-            print(f"[3] 🚦 ACTION   : {phone} -> {reason}")
-            print("="*80 + "\n")
-            log_lead_action(lead_no=phone, lead_details=lead_details, action_taken=action, reason=reason)
-            return
 
     # Check for human agent trigger words
     text_lower = text.lower()

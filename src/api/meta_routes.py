@@ -25,7 +25,6 @@ from src.services.meta_client import (
 )
 from src.workers.tasks import is_complaint_or_refund
 from src.workers.batching import add_message_to_batch_async
-from src.services.agent_summary import alert_team_async
 # [PRIVATE-DM OFF]
 # from src.state.chat_state import get_user_state_async, save_user_state_async, arm_followup_timer, mark_lead_activity
 # from src.state.chat_history import save_message_async
@@ -53,10 +52,10 @@ async def verify_meta_webhook(request: Request):
 
 
 async def _alert_complaint_async(channel: str, sender_id: str, username: str, comment_text: str) -> None:
-    """A complaint comment gets no public reply, so tell the team."""
+    """A complaint comment gets no public reply; log it for review."""
     user_key = f"fb_{sender_id}" if channel == "facebook" else f"ig_{sender_id}"
     name = f"@{username}" if channel == "instagram" and username else username  # Facebook gives a name, not a handle
-    await alert_team_async(user_key, "Complaint in a comment (no public reply posted)", comment_text, name)
+    print(f"[meta_routes] Complaint in a comment (no public reply) from {user_key} ({name}): '{comment_text[:200]}'")
 
 
 async def _handle_comment_async(
@@ -252,7 +251,7 @@ async def receive_meta_webhook(request: Request, background_tasks: BackgroundTas
                 user_key = f"fb_{target_user}" if channel == "facebook" else f"ig_{target_user}"
                 try:
                     from src.state.chat_state import mark_escalated_async
-                    await mark_escalated_async(user_key)
+                    await mark_escalated_async(user_key, reason="meta: standby")
                 except Exception:
                     pass
         for msg_event in messaging_events:

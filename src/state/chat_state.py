@@ -56,9 +56,75 @@ def advance_stage(current: str, proposed: str) -> str:
 
 
 
-def mark_escalated(phone: str):
+SILENT_TIMEOUT_REASON = "auto: silent_timeout"
+SPAM_KILL_AFTER = 2    # consecutive explicit "spam" messages when not dm_engaged
+SPAM_STREAK_KILL = 5   # consecutive noise / emoji / post-engage "spam" messages
+_MISSING_COL_RETRY_SEC = 300  # retry schema after 5 min so workers recover once ALTER TABLE runs
+_missing_state_columns: dict[str, float] = {}
+
+
+def _is_col_skipped(col: str) -> bool:
+    failed_at = _missing_state_columns.get(col)
+    if failed_at is None:
+        return False
+    if (time.time() - failed_at) >= _MISSING_COL_RETRY_SEC:
+        _missing_state_columns.pop(col, None)
+        return False
+    return True
+
+
+def update_spam_state(state: dict, intent: str):
+    """
+    Single source of truth for spam/noise tracking across WhatsApp, Instagram, and Facebook.
+    Mutates `state` in place and returns (kill_why: str | None, changed: bool).
+    - Paid / QR-sent leads are never killed.
+    - course / team / hr resets both streaks and marks dm_engaged = True.
+    - greeting leaves both streaks unchanged (blocks hi/spam alternation, never punishes a hello).
+    - explicit 'spam' while not dm_engaged kills at SPAM_KILL_AFTER (separate spam_streak avoids 1 ignore + 1 spam false kills).
+    - noise / emoji / post-engage 'spam' kills at SPAM_STREAK_KILL.
+    """
+    engaged = intent in ("course", "team", "hr")
+    before_ignored = int(state.get("ignored_streak") or 0)
+    before_spam = int(state.get("spam_streak") or 0)
+    before_engaged = bool(state.get("dm_engaged"))
+
+    ignored = before_ignored
+    spam = before_spam
+    dm_engaged = before_engaged
+    why = None
+
+    if engaged:
+        ignored = 0
+        spam = 0
+        dm_engaged = True
+    elif intent == "greeting":
+        pass
+    elif intent == "spam" and not dm_engaged:
+        spam += 1
+        ignored += 1
+        if spam >= SPAM_KILL_AFTER:
+            why = f"clear spam ({spam}x)"
+        elif ignored >= SPAM_STREAK_KILL:
+            why = f"{ignored} messages in a row, none a course enquiry"
+    else:
+        spam = 0
+        ignored += 1
+        if ignored >= SPAM_STREAK_KILL:
+            why = f"{ignored} messages in a row, none a course enquiry"
+
+    changed = (ignored != before_ignored) or (spam != before_spam) or (dm_engaged != before_engaged)
+    state["ignored_streak"] = ignored
+    state["spam_streak"] = spam
+    state["dm_engaged"] = dm_engaged
+    if why and is_protected_from_agent_assignment(state)[0]:
+        why = None
+    return why, changed
+
+
+def mark_escalated(phone: str, reason: str = "manual"):
     """
     Marks a user's phone number as escalated to a human agent so the AI bot stops automated replies.
+    Always sets escalation_reason so a manual/standby takeover overwrites any stale silent-timeout reason.
     """
     if supabase:
         try:
@@ -69,6 +135,7 @@ def mark_escalated(phone: str):
     # Also update state in memory session cache
     state = get_user_state(phone)
     state["is_escalated"] = True
+    state["escalation_reason"] = reason or "manual"
     save_user_state(phone, state)
 
 def is_escalated(phone: str) -> bool:
@@ -100,6 +167,7 @@ def is_escalated(phone: str) -> bool:
 def clear_escalation(phone: str):
     """
     Removes human agent escalation for a phone number across all variants so the bot can resume automated replies.
+    Never clears kill_reason (only resume_ai() undoes a spam or CRM kill).
     """
     variants = get_phone_variants(phone)
     if supabase:
@@ -110,6 +178,7 @@ def clear_escalation(phone: str):
             print(f"[chat_state] clear_escalation DB error: {e}")
     state = get_user_state(phone)
     state["is_escalated"] = False
+    state["escalation_reason"] = None
     save_user_state(phone, state)
 
 
@@ -140,28 +209,74 @@ def is_lead_key(key: str) -> bool:
     return bool(re.fullmatch(r"91\d{10}|(?:ig|fb)_\w{1,64}", str(key or "")))
 
 
+def _iso_to_epoch(val):
+    if isinstance(val, (int, float)):
+        return int(val)
+    if not val:
+        return None
+    try:
+        from datetime import datetime
+        return int(datetime.fromisoformat(str(val).replace("Z", "+00:00")).timestamp())
+    except Exception:
+        return None
+
+
 def is_ai_killed(phone: str) -> bool:
     try:
-        return bool(redis_conn.hexists(AI_KILL_KEY, canonical_phone(phone)))
+        if redis_conn.hexists(AI_KILL_KEY, canonical_phone(phone)):
+            return True
     except Exception as e:
-        print(f"[chat_state] is_ai_killed Redis error (escalated_chats still blocks the AI): {e}")
-        return False
+        print(f"[chat_state] is_ai_killed Redis error (checking Supabase kill_reason): {e}")
+    return bool(get_user_state(phone).get("kill_reason"))
 
 
 def get_killed_leads() -> dict:
-    """{"91XXXXXXXXXX": {"by", "at", "agent"}} for every lead killed from the CRM."""
-    return {p: json.loads(v) for p, v in (redis_conn.hgetall(AI_KILL_KEY) or {}).items()}
+    """{"91XXXXXXXXXX": {"by", "at", "agent"}} for every lead killed from the CRM or auto-spam.
+    Note: `agent` is Redis-only (not a column in user_session_state)."""
+    killed = {}
+    try:
+        killed = {p: json.loads(v) for p, v in (redis_conn.hgetall(AI_KILL_KEY) or {}).items()}
+    except Exception as e:
+        print(f"[chat_state] get_killed_leads Redis error: {e}")
+    if supabase and not _is_col_skipped("kill_reason"):
+        try:
+            rows = (
+                supabase.table("user_session_state")
+                .select("phone,kill_reason,updated_at")
+                .not_.is_("kill_reason", "null")
+                .execute()
+                .data or []
+            )
+            for row in rows:
+                p = canonical_phone(row.get("phone"))
+                if p and p not in killed:
+                    killed[p] = {"by": row.get("kill_reason"), "at": _iso_to_epoch(row.get("updated_at")), "agent": None}
+        except Exception as e:
+            if "kill_reason" in str(e):
+                _missing_state_columns["kill_reason"] = time.time()
+            else:
+                print(f"[chat_state] get_killed_leads Supabase error: {e}")
+    return killed
 
 
 def kill_ai(phone: str, by: str, agent: str = None) -> dict:
     """Stop the AI and every follow-up for this lead until resume_ai()."""
     phone = canonical_phone(phone)
     info = {"by": by, "at": int(time.time()), "agent": agent}
-    redis_conn.hset(AI_KILL_KEY, phone, json.dumps(info))
-    mark_escalated(phone)  # escalated_chats row: the webhook pipeline stays out
+    try:
+        redis_conn.hset(AI_KILL_KEY, phone, json.dumps(info))
+    except Exception as e:
+        print(f"[chat_state] kill_ai Redis error (persisting kill_reason to state): {e}")
+    if supabase:
+        try:
+            supabase.table("escalated_chats").upsert({"phone": phone}).execute()
+        except Exception as e:
+            print(f"[chat_state] kill_ai escalated_chats DB error: {e}")
     state = get_user_state(phone)
     reset_follow_up_timer(state)  # the follow-up sweep only picks rows with a due time and is_escalated = False
     state["is_escalated"] = True
+    state["kill_reason"] = by
+    state["escalation_reason"] = by
     if agent:
         state["assigned_agent_email"] = agent
         state["already_assigned"] = True
@@ -172,8 +287,22 @@ def kill_ai(phone: str, by: str, agent: str = None) -> dict:
 def resume_ai(phone: str):
     """Undo kill_ai(): the AI answers this lead's next message again (follow-ups re-arm after that reply)."""
     phone = canonical_phone(phone)
-    redis_conn.hdel(AI_KILL_KEY, phone)
-    clear_escalation(phone)
+    try:
+        redis_conn.hdel(AI_KILL_KEY, phone)
+    except Exception as e:
+        print(f"[chat_state] resume_ai Redis error: {e}")
+    variants = get_phone_variants(phone)
+    if supabase:
+        try:
+            for v in variants:
+                supabase.table("escalated_chats").delete().eq("phone", v).execute()
+        except Exception as e:
+            print(f"[chat_state] resume_ai escalated_chats delete error: {e}")
+    state = get_user_state(phone)
+    state["kill_reason"] = None
+    state["escalation_reason"] = None
+    state["is_escalated"] = False
+    save_user_state(phone, state)
 
 
 def get_default_state(phone: str) -> dict:
@@ -214,6 +343,11 @@ def get_default_state(phone: str) -> dict:
         "coupon_sent": False,         # Boolean flag indicating if welcome coupon code was delivered
         "wants_trial": False,         # Boolean flag indicating if user preferred a demo/trial class first
         "is_escalated": False,        # Escalation flag to hand off to human agent
+        "escalation_reason": None,    # Why escalated (e.g. SILENT_TIMEOUT_REASON, "auto: spam", "meta: standby", "manual")
+        "kill_reason": None,          # Set only by kill_ai(); cleared only by resume_ai()
+        "ignored_streak": 0,          # Consecutive non-course / noise / emoji / post-engage spam messages
+        "spam_streak": 0,             # Consecutive explicit "spam" messages while not dm_engaged
+        "dm_engaged": False,          # True after a real non-ad course / team / HR message
         "course": None,               # Active course context (e.g. "yoga", "kathak", None until selected)
         "welcome_sent": False,        # Flag to ensure initial campaign welcome flow fires only once on 1st message
         "welcome_video_sent": False,  # Flag to ensure initial course welcome video fires only once on 1st message
@@ -476,7 +610,8 @@ def save_user_state(phone: str, state: dict):
                 "low_confidence_count", "already_assigned",
                 "follow_up_count", "next_followup_due_at", "last_topic",
                 "is_qr_sent", "requests_qr", "course", "teacher", "qr_id", "payable_amount",
-                "updated_at", "qr_sent_at", "qr_generated_at", "lead_name", "contact_phone"
+                "updated_at", "qr_sent_at", "qr_generated_at", "lead_name", "contact_phone",
+                "ignored_streak", "spam_streak", "dm_engaged", "kill_reason", "escalation_reason",
             }
             db_state = {k: v for k, v in state.items() if k in SUPABASE_STATE_COLUMNS}
 
@@ -570,17 +705,24 @@ def save_user_state(phone: str, state: dict):
                 if isinstance(val, (int, float)):
                     from datetime import datetime, timezone
                     db_state["next_followup_due_at"] = datetime.fromtimestamp(val, tz=timezone.utc).isoformat()
-            for _ in range(4):
+            newer = (
+                "qr_generated_at", "lead_name", "contact_phone",
+                "ignored_streak", "spam_streak", "dm_engaged", "kill_reason", "escalation_reason",
+            )
+            for col in newer:
+                if _is_col_skipped(col):
+                    db_state.pop(col, None)
+            for _ in range(len(newer) + 1):
                 try:
                     supabase.table("user_session_state").upsert(db_state, on_conflict="phone").execute()
                     break
                 except Exception as e:
-                    # A newer column not added in Supabase yet: save everything else rather than lose the lead's state.
-                    newer = ("qr_generated_at", "lead_name", "contact_phone")
+                    # A newer column not added in Supabase yet: skip temporarily and save everything else.
                     column = next((c for c in newer if c in db_state and c in str(e)), None)
                     if not column:
                         raise
-                    print(f"[chat_state] Column user_session_state.{column} is missing in Supabase; saving without it")
+                    print(f"[chat_state] Column user_session_state.{column} is missing in Supabase; retrying in {_MISSING_COL_RETRY_SEC}s")
+                    _missing_state_columns[column] = time.time()
                     db_state.pop(column)
         except Exception as e:
             print(f"[chat_state] Supabase save_user_state failed: {e}")
@@ -598,9 +740,9 @@ async def save_user_state_async(phone: str, state: dict):
     """Non-blocking async wrapper to persist user state."""
     return await asyncio.to_thread(save_user_state, phone, state)
 
-async def mark_escalated_async(phone: str):
+async def mark_escalated_async(phone: str, reason: str = "manual"):
     """Non-blocking async wrapper to mark user as escalated."""
-    return await asyncio.to_thread(mark_escalated, phone)
+    return await asyncio.to_thread(mark_escalated, phone, reason)
 
 async def is_escalated_async(phone: str) -> bool:
     """Non-blocking async wrapper to check escalation status."""

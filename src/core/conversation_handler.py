@@ -52,7 +52,6 @@ from src.core import prompt as prompt_module
 from src.core.refusal_engine import evaluate_refusal_async
 from src.services.interakt import send_text_message_async
 from src.services.agent_handoff import execute_agent_handoff_async
-from src.services.agent_summary import alert_team_async
 from src.state.chat_history import save_message_async
 from src.state.csv_logger import log_message_async
 from src.state.chat_state import (
@@ -61,6 +60,9 @@ from src.state.chat_state import (
     reset_user_state_async,
     clear_escalation_async,
     mark_escalated,
+    kill_ai,
+    update_spam_state,
+    is_protected_from_agent_assignment,
     arm_followup_timer,
     reset_follow_up_timer,
     phone_concurrency_lock,
@@ -652,6 +654,26 @@ async def handle_incoming_message(
     # ── Job / teaching / HR matter: no reply LLM; the caller sends the HR number ──
     if flags.get("wants_hr"):
         return {"reply": "", "followup": None, "buttons": [], "new_state": new_state}
+
+    # ── WhatsApp spam / gibberish (zero extra LLM calls): skip reply LLM; caller runs update_spam_state ──
+    # Paid / QR-sent leads sending any [MEDIA:...] (e.g. Paytm/PhonePe/BHIM/super.money receipts with promo captions)
+    # never activate spam detection.
+    is_protected_media = bool(
+        is_protected_from_agent_assignment(new_state)[0] and _MEDIA_TAG.search(user_message or "")
+    )
+    if (
+        not is_meta_user_key(phone_key)
+        and not is_protected_media
+        and flags.get("spam_signal") in ("spam", "ignore")
+        and not any(
+            flags.get(k) for k in (
+                "wants_stop_messaging", "is_complaint_or_refund", "claims_payment_or_enrollment",
+                "requests_human_agent", "wants_phone_call", "wants_one_on_one",
+                "selected_course", "selected_timing", "selected_package", "requests_qr",
+            )
+        )
+    ):
+        return {"reply": "", "followup": None, "buttons": [], "new_state": new_state, "spam_signal": flags["spam_signal"]}
 
     # ── Fast-Path Guardrail (Pillar 2): Intercept Pure Out-of-Scope Queries ───
     is_oos = bool(
@@ -2101,6 +2123,20 @@ async def _handle_conversation_turn_unlocked(
     new_state = result.get("new_state", state)
     last_turn = new_state.get("_last_turn", {})
 
+    if result.get("spam_signal"):  # WhatsApp spam / gibberish flagged by the extractor (no extra LLM call)
+        why, changed = update_spam_state(new_state, result["spam_signal"])
+        if why:
+            await asyncio.to_thread(kill_ai, phone, "auto: spam")
+            print(f"[conversation_handler] {phone}: Spam AI switched off ({why})")
+            return {"status": "spam_killed", "reply": ""}
+        if changed:
+            await save_user_state_async(phone, new_state)
+        print(f"[conversation_handler] {phone}: Spam/noise suppressed ({result['spam_signal']}, streak={new_state.get('ignored_streak')})")
+        return {"status": "spam_ignored", "reply": ""}
+    elif not is_meta_user_key(phone) and not last_turn.get("wants_hr"):
+        # Genuine WhatsApp turn resets spam/noise streaks and marks dm_engaged.
+        update_spam_state(new_state, "course")
+
     if result.get("number_only"):  # an Instagram / Facebook lead sent just their mobile number: fixed reply, nothing else
         reply = _format_for_whatsapp(reply_text)
         await send_text_message_async(phone, reply)
@@ -2122,10 +2158,9 @@ async def _handle_conversation_turn_unlocked(
         asyncio.create_task(log_message_async(phone, "ai", reply))
         new_state["next_followup_due_at"] = None
         new_state["is_escalated"] = True
-        mark_escalated(phone)
+        mark_escalated(phone, reason="1-on-1 request")
         await save_user_state_async(phone, new_state)
-        if is_meta_user_key(phone):  # nothing else tells the team about an Instagram / Facebook chat
-            await alert_team_async(phone, "Asked for 1-on-1 classes (got the support numbers, AI stopped)", text)
+        print(f"[conversation_handler] {phone}: Asked for 1-on-1 classes (got support numbers, AI stopped)")
         return {"status": "one_on_one_support", "reply": reply}
 
     # ── Job / teaching / HR matter: the HR number, once; not escalated, so a real enquiry misread as HR is never muted ──

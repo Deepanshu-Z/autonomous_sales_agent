@@ -36,7 +36,6 @@ from src.state.chat_state import (
 from src.state.chat_history import save_message_async
 from src.state.csv_logger import log_message_async
 from src.services.redis_client import get_redis_connection
-from src.services.agent_summary import alert_team_async
 from src.core.helpers.contact_phone import is_meta_user_key
 
 load_dotenv()
@@ -156,11 +155,8 @@ async def assign_lead_to_available_agent_async(
     Order: preferred agent (only if still active + available) → next agents in the round-robin
     → the owner as last resort. An agent Interakt reports as not found is marked unavailable
     and the next agent is tried immediately. Instagram/Facebook chats have no Interakt
-    assignment (their inbox shows every chat): the team is alerted instead, and the chosen agent is
-    returned only if the alert went out.
+    assignment (their inbox lives in Meta Business Suite / CRM).
     """
-    if is_meta_user_key(phone) and not await alert_team_async(phone, reason):
-        return None
     tried: set = set()
     agent = preferred_agent if is_agent_available(preferred_agent) else _next_available_agent(tried)
 
@@ -214,21 +210,7 @@ async def execute_agent_handoff_async(
     if is_protected and not is_meta_user_key(phone):
         # Same numbers block every time the customer replies is spam: send it once per cooldown, whoever calls.
         if time.time() - float((state or {}).get("support_contacts_sent_at") or 0) < SUPPORT_BLOCK_COOLDOWN_SEC:
-            # They have the numbers and are still asking (e.g. nobody picked up): silence loses them, so tell the
-            # team, and tell the customer only once, and only if the team really got the alert.
-            if time.time() - float((state or {}).get("team_alerted_at") or 0) < SUPPORT_BLOCK_COOLDOWN_SEC:
-                print(f"[agent_handoff] {phone} ({stage_type}): numbers sent and team told recently, not repeating")
-                return True
-            if not await alert_team_async(phone, f"Already has the support numbers, still needs a person: {escalation_reason}"):
-                return True
-            lang = str((state or {}).get("language") or "").lower()
-            reply = ("I have passed your message to our team, they will contact you. 🙏"
-                     if "english" in lang and "hinglish" not in lang else
-                     "Aapka message humari team tak pahunch gaya hai, woh aapse contact karenge. 🙏")
-            await send_text_message_async(phone, reply)
-            asyncio.create_task(save_message_async(phone, "assistant", reply))
-            state["team_alerted_at"] = int(time.time())
-            await save_user_state_async(phone, state)
+            print(f"[agent_handoff] {phone} ({stage_type}): support numbers already sent within cooldown, not repeating ({escalation_reason})")
             return True
         print(f"[agent_handoff] 🛡️ Agent assignment STRICTLY PROHIBITED for {phone} ({stage_type}). Providing all customer support executives.")
         support_contacts = _support_contacts()

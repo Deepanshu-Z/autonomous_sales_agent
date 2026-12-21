@@ -4,15 +4,13 @@ agent_summary.py — Generates a concise Hinglish conversation summary and notif
 
 import os
 import asyncio
-import httpx
 from dotenv import load_dotenv
 from src.services.llm import build_llm
 from langchain_core.messages import SystemMessage, HumanMessage
 
-from src.core.helpers.contact_phone import channel_of, parse_mobile_number
 from src.services.interakt import send_text_message_async
-from src.state.chat_history import get_recent_history, get_recent_history_async
-from src.state.chat_state import get_user_state, get_user_state_async
+from src.state.chat_history import get_recent_history
+from src.state.chat_state import get_user_state
 
 load_dotenv()
 
@@ -95,44 +93,6 @@ Ab 3-4 bullet points mein Hinglish summary do."""
             f"- App Installed: {app_installed} | Profile: {profile_created}\n"
             f"- Escalation reason: {escalation_reason}"
         )
-
-
-async def alert_team_async(phone: str, reason: str, message: str = "", name: str = "") -> bool:
-    """
-    Tell the team's Telegram group about an Instagram / Facebook person: nobody is assigned those chats in Interakt.
-    False when Telegram is not configured or did not take the message, so callers never promise a reply nobody will give.
-    """
-    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-    if not token or not chat_id:
-        print(f"[agent_summary] ❌ TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set: nobody was told about {phone} ({reason})")
-        return False
-    try:
-        state = await get_user_state_async(phone)
-        if not message:
-            history = await get_recent_history_async(phone)
-            message = next((t.get("content") for t in reversed(history) if t.get("role") == "user"), "")
-        name = name or state.get("lead_name") or phone
-        lines = [f"🔔 {channel_of(phone).title()}: {name}", f"Why: {reason}", f"Message: {message[:500]}"]
-        number = state.get("contact_phone") or parse_mobile_number(message)
-        if number:
-            lines.append(f"Number: +{number}")
-        # get_lead_name_async gives "Name (@handle)" or "@handle"; only Instagram has a link by handle.
-        handle = name.split("(@")[-1].rstrip(")") if "(@" in name else name[1:] if name.startswith("@") else ""
-        if handle and phone.startswith("ig_"):
-            lines.append(f"Reply: https://ig.me/m/{handle}")
-        async with httpx.AsyncClient(timeout=8) as client:
-            resp = await client.post(
-                f"https://api.telegram.org/bot{token}/sendMessage",
-                json={"chat_id": chat_id, "text": "\n".join(lines), "disable_web_page_preview": True},
-            )
-        if resp.status_code == 200:
-            return True
-        print(f"[agent_summary] ❌ Telegram refused the alert for {phone}: {resp.status_code} {resp.text[:200]}")
-    except Exception as e:
-        # Only the type: the request URL in the error text carries the bot token.
-        print(f"[agent_summary] ❌ Team alert for {phone} failed: {type(e).__name__}")
-    return False
 
 
 async def send_agent_summary_async(

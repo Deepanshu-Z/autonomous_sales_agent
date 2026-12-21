@@ -185,6 +185,12 @@ INVENTED = [
     case("C", "Will this course get me a job?"),
     case("T", "Can I change my teacher? She is too fast for me", stage="paid"),
     case("T", "Teacher class me nahi aayi aaj", stage="paid"),
+    # Regional-language WhatsApp leads: spam_signal must stay "none"
+    case("C", "ए ऑनलाइन है क्या और टाइमिंग क्या है"),
+    case("C", "Eniku 46 age aayi dance kalikan nalla ishtam aanu"),
+    case("C", "Me Vastral me rheti hu"),
+    case("I", "Alzzzo"),
+    case("I", "Zlszlzzkzss"),
 ]
 
 
@@ -221,10 +227,10 @@ async def main():
             intent, _ = await ic.classify_dm_async(c["text"], c.get("history"), c.get("stage", ""))
             return LETTER[intent]
 
-    async def flagged(c):  # the extractor's wants_hr: the WhatsApp / ungated route
+    async def flagged(c):  # the extractor's wants_hr + spam_signal (WhatsApp single-call route)
         async with limit:
             flags = await ic.extract_intent_and_state_changes(c["text"], {}, c.get("history"))
-            return bool(flags.get("wants_hr"))
+            return bool(flags.get("wants_hr")), flags.get("spam_signal", "none")
 
     llm = ic._get_classifier_llm()
     print(f"model={llm.model_name}  cases={len(cases)} ({len(cases) - len(INVENTED)} real)  runs={runs}")
@@ -239,12 +245,19 @@ async def main():
             mark = "FAIL" if (c, got) in hard else "    "
             print(f"  {mark} want {c['want']:<3} got {got}  {c.get('stage') or ''} {' '.join(c['text'].split())[:90]!r}")
         if extractor:
-            hr = await asyncio.gather(*(flagged(c) for c in cases))
+            ext_out = await asyncio.gather(*(flagged(c) for c in cases))
+            hr = [h for h, _ in ext_out]
+            sp = [s for _, s in ext_out]
             wrong = [(c, got) for c, got in zip(cases, hr) if (got and "H" not in c["want"]) or (not got and c["want"] == "H")]
             failed += len(wrong)
             print(f"run {run} wants_hr as sent to customers (extractor AND DM check): {len(cases) - len(wrong)}/{len(cases)} right, {len(wrong)} failures")
             for c, got in wrong:
                 print(f"  FAIL want {c['want']:<3} wants_hr={got!s:<5} {' '.join(c['text'].split())[:90]!r}")
+            sp_bad = [(c, s) for c, s in zip(cases, sp) if (s == "spam" and bool(set(c["want"]) & {"C", "T", "H", "G"})) or (s == "ignore" and c["want"] == "C")]
+            failed += len(sp_bad)
+            print(f"run {run} spam_signal safety (no real leads flagged spam/ignore): {len(cases) - len(sp_bad)}/{len(cases)} safe, {len(sp_bad)} failures")
+            for c, s in sp_bad:
+                print(f"  FAIL want {c['want']:<3} spam_signal={s:<6} {' '.join(c['text'].split())[:90]!r}")
     print("\nPASS" if not failed else f"\nFAIL: {failed} failures over {runs} runs")
     sys.exit(1 if failed else 0)
 

@@ -1,8 +1,12 @@
-"""Self-check: on Instagram / Facebook, clear spam (like / subscribe / friend request / pitch) switches the AI off for the
-lead at once, noise (emoji, gibberish) after 5 in a row, and a genuine lead is never switched off: a course / team / HR
-message resets the run, a lead who has asked one survives a spam line, a greeting resets, paid and QR-sent leads are
-exempt. The gate is always on for Instagram / Facebook and never touches WhatsApp: scripts/check_meta_intent.py. Whether a message IS spam is the model's call: scripts/eval_meta_intent.py tests that.
-Offline: fake classifier, kill switch, Telegram and state.
+"""Self-check: unified spam / noise state rules (WhatsApp, Instagram, Facebook) with no Telegram.
+- Paid / QR-sent leads are never killed.
+- course / team / HR resets both ignored_streak and spam_streak and sets dm_engaged = True.
+- greeting leaves both streaks unchanged (blocks hi/spam alternation, never punishes a hello).
+- ad_click skips the LLM without setting dm_engaged.
+- explicit "spam" while not dm_engaged kills at SPAM_KILL_AFTER (2); 1 ignore + 1 spam does NOT kill.
+- noise / emoji / post-engage "spam" kills at SPAM_STREAK_KILL (5).
+- media-only (voice notes / photos / screenshots) is never killed.
+- WhatsApp free pre-gate drops emoji-only messages (+1 strike, kills at 5) without touching text messages.
 Run: python scripts/check_spam_kill.py
 """
 import asyncio
@@ -14,26 +18,21 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-# Before any src import: .env points at the live database. load_dotenv never overrides what is already set.
 for _key in ("SUPABASE_URL", "SUPABASE_KEY", "REDIS_URL", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN",
-             "OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
+             "OPENROUTER_API_KEY"):
     os.environ[_key] = ""
 os.environ["OPENAI_API_KEY"] = "offline-check"
 
+from src.state import chat_state as cs
 from src.workers import tasks
 import src.core.meta_loader as meta_loader
 
-KILLED, ALERTS, REPLIES, SAVED = [], [], [], []
+KILLED, REPLIES, SAVED = [], [], []
 VERDICT = [None]
 
 
 async def fake_intent(text, history, state, has_course, ad_click=False):
     return VERDICT[0], "English"
-
-
-async def fake_alert(phone, reason, message="", name=""):
-    ALERTS.append((phone, reason))
-    return True
 
 
 async def fake_save(phone, state):
@@ -44,18 +43,23 @@ async def fake_reply(*a, **kw):
     REPLIES.append(a)
 
 
+async def fake_handoff(*a, **kw):
+    return True
+
+
 async def no_note(phone):
     return {}
 
 
-tasks._meta_dm_intent, tasks.alert_team_async, tasks.save_user_state_async = fake_intent, fake_alert, fake_save
+tasks._meta_dm_intent = fake_intent
+tasks.save_user_state_async = fake_save
 tasks.handle_ai_reply_async = fake_reply
+tasks.execute_agent_handoff_async = fake_handoff
 tasks.kill_ai = lambda phone, by, agent=None: KILLED.append((phone, by))
 meta_loader.get_commenter_note_async = no_note
 
 
 async def send(phone, state, intents):
-    """Feed the intents one by one; returns the (action, reason) of the last message."""
     out = None
     for intent in intents:
         VERDICT[0] = intent
@@ -64,11 +68,21 @@ async def send(phone, state, intents):
 
 
 async def main():
-    # 1. clear spam on the first message: the AI is switched off at once, silently, the team is told
-    KILLED.clear(); ALERTS.clear()
-    out = await send("ig_1", {}, ["spam"])
-    assert KILLED == [("ig_1", "auto: spam")] and out[0] == "IGNORED" and not REPLIES, (KILLED, out)
-    assert len(ALERTS) == 1 and "clear spam" in ALERTS[0][1], ALERTS
+    # 1. unengaged explicit spam: silent on #1 (no kill), killed on #2
+    KILLED.clear()
+    state = {}
+    out1 = await send("ig_1", state, ["spam"])
+    assert not KILLED and out1[0] == "IGNORED" and not REPLIES and state["spam_streak"] == 1, (KILLED, out1, state)
+    out2 = await send("ig_1", state, ["spam"])
+    assert KILLED == [("ig_1", "auto: spam")] and out2[0] == "IGNORED", (KILLED, out2)
+
+    # 1b. 1 ignore + 1 spam must NOT trigger spam kill (separate spam_streak)
+    KILLED.clear()
+    state = {}
+    await send("ig_1b", state, ["ignore", "spam"])
+    assert not KILLED and state["spam_streak"] == 1 and state["ignored_streak"] == 2, (KILLED, state)
+    await send("ig_1b", state, ["ignore"])  # resets spam_streak back to 0
+    assert not KILLED and state["spam_streak"] == 0 and state["ignored_streak"] == 3, (KILLED, state)
 
     # 2. noise: 4 in a row is not enough, the 5th switches it off
     KILLED.clear()
@@ -78,42 +92,64 @@ async def main():
     await send("ig_2", state, ["ignore"])
     assert KILLED == [("ig_2", "auto: spam")], KILLED
 
-    # 3. a course / team / HR message or a greeting resets the run: a genuine lead is never switched off
-    for reset in ("course", "team", "hr", "greeting"):
+    # 3. course / team / HR reset both streaks; greeting leaves streaks unchanged
+    for reset in ("course", "team", "hr"):
         KILLED.clear()
         state = {}
         await send("ig_3", state, ["ignore"] * 4 + [reset] + ["ignore"] * 4)
-        assert not KILLED, (reset, KILLED, state)
+        assert not KILLED and state["spam_streak"] == 0 and state["dm_engaged"], (reset, KILLED, state)
 
-    # 4. a lead who has asked a course question is not switched off for a single spam line, but spam still counts
+    KILLED.clear()
+    state = {}
+    await send("ig_3g", state, ["ignore"] * 4 + ["greeting"])
+    assert not KILLED and state["ignored_streak"] == 4, ("greeting must not reset or add", KILLED, state)
+    await send("ig_3g", state, ["ignore"])
+    assert KILLED == [("ig_3g", "auto: spam")], KILLED
+
+    # 3b. ad_click never sets dm_engaged or resets streaks
+    KILLED.clear()
+    state = {"ignored_streak": 1}
+    out = await send("ig_ad", state, ["ad_click"])
+    assert out is None and not state.get("dm_engaged") and state["ignored_streak"] == 1, (out, state)
+    await send("ig_ad", state, ["spam"])
+    assert not KILLED and state["spam_streak"] == 1
+    await send("ig_ad", state, ["spam"])
+    assert KILLED == [("ig_ad", "auto: spam")], KILLED
+
+    # 4. engaged lead survives a spam line, killed on 5 non-course in a row
     KILLED.clear()
     state = {}
     await send("ig_4", state, ["course", "spam"])
     assert not KILLED and state["dm_engaged"] and state["ignored_streak"] == 1, (KILLED, state)
     await send("ig_4", state, ["spam"] * 4)
-    assert KILLED == [("ig_4", "auto: spam")], "five non-course messages in a row still end it"
+    assert KILLED == [("ig_4", "auto: spam")], KILLED
 
-    # 5. paid and QR-sent leads are never switched off
-    for state in ({"payment_status": "PAID"}, {"qr_id": "qr_123"}, {"stage": "PAYMENT_QR_SENT"}):
+    # 5. paid and QR-sent leads are never killed
+    for st in ({"payment_status": "PAID"}, {"qr_id": "qr_123"}, {"stage": "PAYMENT_QR_SENT"}):
         KILLED.clear()
-        await send("ig_5", dict(state), ["spam"] + ["ignore"] * 6)
-        assert not KILLED, (state, KILLED)
+        await send("ig_5", dict(st), ["spam"] * 6)
+        assert not KILLED, (st, KILLED)
 
-    # 6. a failing Telegram alert never stops the switch-off
+    # 6. media-only (voice notes / photos) is never killed
     KILLED.clear()
+    state = {}
+    out = await send("ig_6", state, ["media"] * 15)
+    assert out is None and not KILLED, (out, KILLED)
 
-    async def dead_alert(*a, **kw):
-        raise RuntimeError("telegram down")
-    tasks.alert_team_async = dead_alert
-    try:
-        await send("ig_7", {}, ["spam"])
-    except RuntimeError:
-        pass
-    assert KILLED == [("ig_7", "auto: spam")], "the kill happens before the alert"
-    tasks.alert_team_async = fake_alert
+    # 7. WhatsApp free pre-gate: emoji-only drops silently and kills at 5; text passes through
+    KILLED.clear()
+    state = {}
+    out_txt = await tasks._handle_whatsapp_fast_gate("919999000111", "Alzzzo", [], state, False)
+    assert out_txt is None and not KILLED, "text goes to existing extractor (zero extra LLM call)"
+    for _ in range(4):
+        out_em = await tasks._handle_whatsapp_fast_gate("919999000111", "🔥🔥", [], state, False)
+        assert out_em == ("IGNORED", "Emoji-only message skipped") and not KILLED, (out_em, KILLED)
+    out_em5 = await tasks._handle_whatsapp_fast_gate("919999000111", "🔥", [], state, False)
+    assert KILLED == [("919999000111", "auto: spam")] and out_em5[0] == "IGNORED", (KILLED, out_em5)
+    assert cs.update_spam_state({"course": "yoga"}, "course") == (None, True)
 
-    print("OK: clear spam switches the AI off at once, noise after 5 in a row; course / team / HR / greeting reset it; "
-          "engaged, paid and QR-sent leads survive a spam line; a dead Telegram never stops the switch-off")
+    print("OK: unified spam rules verified (2x spam, 1 ignore + 1 spam safe, 5x noise, greeting neutral, "
+          "ad_click unengaged, media exempt, paid/QR exempt, WA free emoji-only gate)")
 
 
 asyncio.run(main())

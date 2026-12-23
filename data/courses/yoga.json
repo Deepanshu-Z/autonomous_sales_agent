@@ -131,7 +131,8 @@
                 "time_24h": "07:00-08:00",
                 "time_12h": "7:00 AM to 8:00 AM",
                 "instructors": [
-                    "Mradula"
+                    "Mradula",
+                    "Jagriti Mishra"
                 ]
             },
             {
@@ -140,8 +141,8 @@
                 "time_24h": "08:00-09:00",
                 "time_12h": "8:00 AM to 9:00 AM",
                 "instructors": [
-                    "Sonali Dhote",
-                    "Prachi"
+                    "Nidhi",
+                    "Anamika"
                 ]
             },
             {
@@ -265,27 +266,10 @@
                 "Academically specialized Yoga instruction"
             ],
             "assigned_batches": [
+                "8:00 AM to 9:00 AM",
                 "10:00 AM to 11:00 AM",
                 "12:00 PM to 1:00 PM",
                 "7:00 PM to 8:00 PM"
-            ],
-            "demo_video": null
-        },
-        {
-            "name": "Sonali Dhote",
-            "experience_years": "6+",
-            "qualifications": [
-                "200-Hour Yoga Teacher Training (Trisula Yoga Vedanta Training Academy)"
-            ],
-            "certifications": [
-                "Certified Yoga Teacher Training Course (Professional Yoga Teacher Training)"
-            ],
-            "specialization": [
-                "Yoga Teacher Training",
-                "Vedanta-based yoga practices"
-            ],
-            "assigned_batches": [
-                "8:00 AM to 9:00 AM"
             ],
             "demo_video": null
         },
@@ -327,8 +311,45 @@
                 "Structured student-focused practice"
             ],
             "assigned_batches": [
-                "5:00 AM to 6:00 AM"
+                "5:00 AM to 6:00 AM",
+                "7:00 AM to 8:00 AM"
             ],
+            "demo_video": null
+        },
+        {
+            "name": "Anamika",
+            "experience_years": "5+",
+            "qualifications": [
+                "Certified Yoga Instructor"
+            ],
+            "certifications": [
+                "Certified Yoga Teacher"
+            ],
+            "specialization": [
+                "Yoga Wellness",
+                "Asana & Pranayama"
+            ],
+            "assigned_batches": [
+                "8:00 AM to 9:00 AM"
+            ],
+            "demo_video": null
+        }
+    ],
+    "inactive_teachers": [
+        {
+            "name": "Sonali Dhote",
+            "experience_years": "6+",
+            "qualifications": [
+                "200-Hour Yoga Teacher Training (Trisula Yoga Vedanta Training Academy)"
+            ],
+            "certifications": [
+                "Certified Yoga Teacher Training Course (Professional Yoga Teacher Training)"
+            ],
+            "specialization": [
+                "Yoga Teacher Training",
+                "Vedanta-based yoga practices"
+            ],
+            "assigned_batches": [],
             "demo_video": null
         },
         {
@@ -344,9 +365,7 @@
                 "Yoga Wellness",
                 "Asana & Pranayama"
             ],
-            "assigned_batches": [
-                "8:00 AM to 9:00 AM"
-            ],
+            "assigned_batches": [],
             "demo_video": null
         }
     ],

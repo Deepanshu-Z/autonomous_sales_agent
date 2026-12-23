@@ -187,7 +187,7 @@ def get_course_data(course_id: str = "") -> Dict[str, Any]:
     if cid and has_full_kb:
         course_file = _load_course_file(cid)
         if course_file is not None:
-            return {**shared, **course_file}
+            return {**shared, **{k: v for k, v in course_file.items() if k != "inactive_teachers"}}
 
     if catalog_entry is not None:
         name = catalog_entry.get("name", cid.title())

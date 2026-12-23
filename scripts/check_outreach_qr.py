@@ -74,7 +74,7 @@ refused({}, "pick a course")
 
 # 3. A lead stuck on the (discontinued) free-trial path still gets the QR an admin picked.
 trial = {"stage": "TRIAL_REQUESTED", "wants_trial": True}
-ok({"course": "yoga", "package": "1 Month", "timing": "8:00 AM to 9:00 AM", "teacher": "Prachi"}, state=trial)
+ok({"course": "yoga", "package": "1 Month", "timing": "8:00 AM to 9:00 AM", "teacher": "Nidhi"}, state=trial)
 
 # 4. Admin fields win; missing ones come from the lead's own picks, but only for the same course.
 lead = {"course": "kathak", "package": "1 Month", "timing": "5:00 PM to 6:00 PM", "teacher": "Ms. Madhuri", "days": "Tuesday/Thursday"}

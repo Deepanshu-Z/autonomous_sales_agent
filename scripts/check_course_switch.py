@@ -57,4 +57,7 @@ for echo in ({}, {"selected_package": "6 Months"}):
     for k in ("timing", "selected_teacher", "days", "days_code", "package", "fee", "stage"):
         assert back.get(k) == KATHAK_AT_QR[k], (echo, k, back.get(k))
 
+# All of this hangs on the classifier saying COURSE_SELECTION for a real switch, so its prompt has to list that intent.
+assert '- "COURSE_SELECTION": Customer' in ic.EXTRACTOR_SYSTEM_PROMPT
+
 print("OK: course switch keeps unpaid choices per course and restores them on return")

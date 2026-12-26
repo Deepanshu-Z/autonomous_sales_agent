@@ -487,19 +487,21 @@ def resolve_catalog_batch_semantics(
                     pm_time = (12 if hr == 12 else hr + 12) * 60 + mn
                     am_cands = [b for b in batches if (bounds := catalog_bounds(b)) and bounds[0] == am_time]
                     pm_cands = [b for b in batches if (bounds := catalog_bounds(b)) and bounds[0] == pm_time]
-                    if am_cands and pm_cands:
+                    am_times = list(dict.fromkeys(b.get("time_12h") for b in am_cands if b.get("time_12h")))
+                    pm_times = list(dict.fromkeys(b.get("time_12h") for b in pm_cands if b.get("time_12h")))
+                    if am_times and pm_times:
                         result["status"] = "AMBIGUOUS"
-                        result["candidates"] = [b.get("time_12h") for b in am_cands + pm_cands]
+                        result["candidates"] = am_times + pm_times
                         return result
-                    elif len(am_cands) == 1 and not pm_cands:
+                    elif len(am_times) == 1 and not pm_times:
                         result["status"] = "SELECTED"
-                        result["timing"] = am_cands[0].get("time_12h")
-                        result["candidates"] = [result["timing"]]
+                        result["timing"] = am_times[0]
+                        result["candidates"] = am_times
                         return result
-                    elif len(pm_cands) == 1 and not am_cands:
+                    elif len(pm_times) == 1 and not am_times:
                         result["status"] = "SELECTED"
-                        result["timing"] = pm_cands[0].get("time_12h")
-                        result["candidates"] = [result["timing"]]
+                        result["timing"] = pm_times[0]
+                        result["candidates"] = pm_times
                         return result
                     else:
                         result["status"] = "UNAVAILABLE"
@@ -519,21 +521,22 @@ def resolve_catalog_batch_semantics(
         batch for batch in batches
         if (bounds := catalog_bounds(batch)) is not None and matches(batch, bounds)
     ]
-    result["candidates"] = [batch.get("time_12h") for batch in candidates]
+    unique_times = list(dict.fromkeys(batch.get("time_12h") for batch in candidates if batch.get("time_12h")))
+    result["candidates"] = unique_times
 
     if requested_start is None and requested_end is None and not period:
         result["status"] = "NONE"
         result["candidates"] = []
         return result
 
-    if len(candidates) == 1 and (requested_start is not None or not period):
+    if len(unique_times) == 1 and (requested_start is not None or not period):
         result["status"] = "SELECTED"
-        result["timing"] = candidates[0].get("time_12h")
+        result["timing"] = unique_times[0]
         return result
-    if len(candidates) >= 1 and period and requested_start is None and requested_end is None:
+    if len(unique_times) >= 1 and period and requested_start is None and requested_end is None:
         result["status"] = "PERIOD_ONLY"
         return result
-    if len(candidates) > 1:
+    if len(unique_times) > 1:
         result["status"] = "AMBIGUOUS"
         return result
 
@@ -599,13 +602,16 @@ def get_available_timings(course_id: Optional[str] = None) -> List[Dict[str, Any
         time_12h = batch.get("time_12h", "").strip()
         days = batch.get("days", "").strip() or batch.get("slot", "").strip()
         instructors = [str(inst).strip() for inst in batch.get("instructors", []) if str(inst).strip()]
-        available_timings.append({
+        item = {
             "slot": batch.get("slot", "").strip(),
             "days": days,
             "time_12h": time_12h,
             "time_24h": batch.get("time_24h", "").strip(),
             "instructors": instructors,
-        })
+        }
+        if batch.get("age_group"):
+            item["age_group"] = str(batch["age_group"]).strip()
+        available_timings.append(item)
     return available_timings
 
 
@@ -880,6 +886,8 @@ def format_batch_timings_display(course_id: Optional[str] = None, teacher: Optio
         slot_name = b.get("slot") or b.get("days") or "Available"
         slot_name = slot_name.strip()
         t = b.get("time_12h", "")
+        if t and b.get("age_group"):
+            t = f"{t} (Ages {str(b['age_group']).strip()})"
         if t and t not in slots.setdefault(slot_name, []):
             slots[slot_name].append(t)
     if not slots:
@@ -910,6 +918,8 @@ def format_teacher_batch_schedule(course_id: Optional[str] = None) -> str:
         time_str = b.get("time_12h", "")
         if not days or not time_str:
             continue
+        if b.get("age_group"):
+            time_str = f"{time_str} (Ages {str(b['age_group']).strip()})"
         for instructor in b.get("instructors", []):
             teacher_map.setdefault(instructor, []).append(f"{days} {time_str}")
 
@@ -1152,7 +1162,13 @@ def get_day_code(day_input: Optional[str]) -> Optional[str]:
     if cleaned in DAY_MAP_DISPLAY_TO_CODE:
         return DAY_MAP_DISPLAY_TO_CODE[cleaned]
 
-    # Substring token heuristics
+    # Substring token heuristics. Three-day patterns first: "Mon, Wed, Fri" also contains the Wed/Fri pair.
+    mwf = ("mon" in raw or "som" in raw) and ("wed" in raw or "budh" in raw) and ("fri" in raw or "shuk" in raw)
+    tts = ("tue" in raw or "mangal" in raw) and ("thu" in raw or "guru" in raw) and ("sat" in raw or "shani" in raw)
+    if mwf and not ("tue" in raw or "thu" in raw or "mangal" in raw or "guru" in raw):
+        return "MWF"
+    if tts and not ("wed" in raw or "sun" in raw or "budh" in raw or "ravi" in raw):
+        return "TTS"
     if ("sat" in raw or "shani" in raw) and ("sun" in raw or "ravi" in raw):
         return "SS"
     if ("tue" in raw or "mangal" in raw) and ("thu" in raw or "guru" in raw):

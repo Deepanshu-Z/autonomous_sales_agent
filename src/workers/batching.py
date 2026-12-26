@@ -23,7 +23,7 @@ load_dotenv()
 IDLE_DEBOUNCE_SECONDS = float(os.getenv("IDLE_DEBOUNCE_SECONDS", "4.0"))   # 4.0s idle gap wait per message
 MAX_BURST_CAP_SECONDS = float(os.getenv("MAX_BURST_CAP_SECONDS", "8.0"))   # 8.0s max burst window cap
 
-_active_debounce_tasks = {}
+_debounce_tasks: set = set()  # strong refs so running tasks aren't garbage-collected
 
 
 async def _async_debounce_timer(phone: str, token: str, wait_seconds: float):
@@ -46,24 +46,24 @@ async def _async_debounce_timer(phone: str, token: str, wait_seconds: float):
             return
 
         batch_key = f"batch:{phone}"
-        raw_messages = await r.lrange(batch_key, 0, -1)
+        # Take and clear in one step: a message arriving right now stays for its own timer instead of being deleted
+        async with r.pipeline(transaction=True) as pipe:
+            pipe.lrange(batch_key, 0, -1)
+            pipe.get(referral_key)
+            pipe.delete(batch_key, trigger_key, referral_key, first_time_key)
+            raw_messages, raw_referral, _ = await pipe.execute()
         if not raw_messages:
             return
 
         messages = [m.decode() if isinstance(m, bytes) else m for m in raw_messages]
         combined_text = "\n".join(messages)
 
-        # Retrieve referral if any
-        raw_referral = await r.get(referral_key)
         referral = None
         if raw_referral:
             try:
                 referral = json.loads(raw_referral.decode() if isinstance(raw_referral, bytes) else raw_referral)
             except Exception:
                 pass
-
-        # Clear batch keys asynchronously
-        await r.delete(batch_key, trigger_key, referral_key, first_time_key)
 
         # Process asynchronously
         await process_incoming_message_async(phone, combined_text, referral=referral)
@@ -128,13 +128,11 @@ async def add_message_to_batch_async(phone: str, text: str, referral: dict = Non
     token = str(uuid.uuid4())
     await r.set(trigger_key, token)
 
-    # Cancel previous debounce task for this phone if still pending
-    old_task = _active_debounce_tasks.get(phone)
-    if old_task and not old_task.done():
-        old_task.cancel()
-
+    # Never cancel the previous task: it may already be replying (a QR was created but never sent that way).
+    # If it is still waiting, the new token makes it stop by itself.
     task = asyncio.create_task(_async_debounce_timer(phone, token, wait_seconds))
-    _active_debounce_tasks[phone] = task
+    _debounce_tasks.add(task)
+    task.add_done_callback(_debounce_tasks.discard)
 
 
 

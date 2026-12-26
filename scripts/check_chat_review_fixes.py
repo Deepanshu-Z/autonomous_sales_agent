@@ -36,7 +36,7 @@ async def booked(reference_only: bool) -> dict:
 
 async def main():
     got = kb_loader.get_course_data("")["class_recordings_by_course"]
-    assert got == {"provided": ["Kathak", "Ladies Bollywood Dance"], "not_provided": ["Yoga", "Face Yoga"]}, got
+    assert got == {"provided": ["Kathak", "Ladies Bollywood Dance"], "not_provided": ["Fitness", "Yoga", "Face Yoga", "Ladies English Spoken"]}, got
     assert "recordings are provided" not in json.dumps(kb_loader.get_global_rules())
 
     asked = await booked(reference_only=True)

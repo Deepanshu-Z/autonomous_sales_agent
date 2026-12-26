@@ -271,7 +271,7 @@
                 "12:00 PM to 1:00 PM",
                 "7:00 PM to 8:00 PM"
             ],
-            "demo_video": null
+            "demo_video": "https://youtube.com/shorts/IU1gdVMel-E"
         },
         {
             "name": "Priya Mathur",
@@ -451,6 +451,7 @@
     "demo_videos": {
         "Suman Lata": "https://youtu.be/IiVVdu4NkwI?si=leLgCK40Uo5Qhr0V",
         "Mradula": "https://youtu.be/vXZ6UtrWpM8?si=WYpuo8Us7xIkXT8n",
-        "Priya Mathur": "https://youtu.be/M2Zh9SaHpX4?si=RXg-HXGI5n_ftxs-"
+        "Priya Mathur": "https://youtu.be/M2Zh9SaHpX4?si=RXg-HXGI5n_ftxs-",
+        "Nidhi": "https://youtube.com/shorts/IU1gdVMel-E"
     }
 }

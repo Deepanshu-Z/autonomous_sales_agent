@@ -44,6 +44,7 @@ from src.state.chat_state import (
     is_user_asking_question,
     matches_any,
     advance_stage,
+    stays_silent,
     update_spam_state,
     SILENT_TIMEOUT_REASON,
 )
@@ -70,7 +71,7 @@ redis_conn = get_redis_connection()
 # --- Agent Config (Centralized in agent_handoff.py) ---
 from src.services.agent_handoff import AGENT_POOL, PRIORITY_AGENT_EMAIL, OWNER_EMAIL
 
-AGENT_TRIGGER_WORDS = ["agent", "human", "talk to someone", "real person", "representative", "support"]
+AGENT_TRIGGER_WORDS = ["agent", "human", "talk to someone", "real person", "representative"]  # not "support": "ok, I will call support" is no request
 
 
 def _agent_nudge(user_text: str) -> str:
@@ -845,26 +846,26 @@ _TEAM_WILL_REPLY = {
 }
 
 
-def _is_emoji_only_spam(text: str, history: list, has_course: bool) -> bool:
-    if any(c.isalnum() for c in text):
-        return False
-    previous = next((t.get("content") or "" for t in reversed(history) if t.get("role") == "user"), None)
-    return not has_course or (previous is not None and not any(c.isalnum() for c in previous))
+def _is_emoji_only_spam(text: str, is_lead: bool) -> bool:
+    return not is_lead and not any(c.isalnum() for c in text)
 
 
-async def _has_course(phone: str, history: list, state: dict) -> bool:
+async def _is_lead(phone: str, history: list, state: dict) -> bool:
+    """Came from an ad, asked about our classes before, or has a course: their unclear messages are answered (stays_silent)."""
     commented_course = False
     if is_meta_user_key(phone):
         from src.core.meta_loader import get_commenter_note_async
         commented_course = bool((await get_commenter_note_async(phone)).get("course"))
     return bool(
         state.get("course")
+        or state.get("ad_id")
+        or state.get("dm_engaged")
         or commented_course
         or any(kb_loader.detect_course_from_text(t.get("content")) for t in history if t.get("role") == "user")
     )
 
 
-async def _meta_dm_intent(text: str, history: list, state: dict, has_course: bool, ad_click: bool = False) -> tuple:
+async def _meta_dm_intent(text: str, history: list, state: dict, is_lead: bool, ad_click: bool = False) -> tuple:
     """(intent, language): the cases that need no model first, then the classifier."""
     if _MEDIA_TAG.search(text) and (
         not _MEDIA_TAG.sub("", text).strip() or is_protected_from_agent_assignment(state)[0]
@@ -874,8 +875,8 @@ async def _meta_dm_intent(text: str, history: list, state: dict, has_course: boo
         return "ad_click", ""
     if parse_mobile_number(text) and not any(c.isalpha() for c in text):
         return "course", ""
-    if _is_emoji_only_spam(text, history, has_course):
-        return "ignore", ""  # stops the emoji back-and-forth
+    if _is_emoji_only_spam(text, is_lead):
+        return "ignore", ""
     stage = "paid" if is_payment_verified(state) else "qr_pending" if is_at_qr_stage(state) else ""
     return await classify_dm_async(text, history, stage)
 
@@ -899,8 +900,7 @@ async def _handle_whatsapp_fast_gate(phone: str, text: str, history: list, state
     if parse_mobile_number(text) and not any(c.isalpha() for c in text):
         await _spam_check(phone, text, state, "course")
         return None
-    has_course = await _has_course(phone, history, state)
-    if _is_emoji_only_spam(text, history, has_course):
+    if _is_emoji_only_spam(text, await _is_lead(phone, history, state)):
         why = await _spam_check(phone, text, state, "ignore")
         if why:
             await asyncio.to_thread(kill_ai, phone, "auto: spam")
@@ -910,30 +910,28 @@ async def _handle_whatsapp_fast_gate(phone: str, text: str, history: list, state
 
 
 async def _meta_gate(phone: str, text: str, history: list, state: dict, ad_click: bool,
-                     start_time: float, referral: dict, precomputed: tuple = None, has_course: bool = None):
+                     start_time: float, referral: dict, precomputed: tuple = None, is_lead: bool = None):
     """
     Acts on an Instagram / Facebook DM that is not a course enquiry.
     Returns (action, reason) for the lead log, or None to carry on with the usual AI reply.
     """
-    if has_course is None:
-        has_course = await _has_course(phone, history, state)
-    intent, language = precomputed if precomputed is not None else await _meta_dm_intent(text, history, state, has_course, ad_click)
+    if is_lead is None:
+        is_lead = await _is_lead(phone, history, state)
+    intent, language = precomputed if precomputed is not None else await _meta_dm_intent(text, history, state, is_lead, ad_click)
     if intent in ("media", "ad_click"):  # media: AI says it cannot read it; ad_click: welcome runs without marking dm_engaged
         return None
     why = await _spam_check(phone, text, state, intent)
     if why:
         await asyncio.to_thread(kill_ai, phone, "auto: spam")  # the CRM switch: only the CRM can resume it
         return "IGNORED", f"Spam: AI switched off ({why})"
-    # "hr" is not a handoff or an ignore: the AI path decides (its extractor + this check must agree) and sends the HR number
-    if intent in ("course", "hr") or (intent == "greeting" and has_course):
-        return None
-    first_hello = intent == "greeting" and not any(t.get("role") == "assistant" for t in history)
-    if first_hello:  # one reply, no follow-ups
+    if stays_silent(state, intent, is_lead):
+        return "IGNORED", f"Not a course enquiry ({intent})"
+    if intent == "greeting" and not is_lead:  # a stranger's hello: a reply, no follow-ups
         await handle_ai_reply_async(phone, text, history, start_time, referral=referral)
         state = await get_user_state_async(phone)
         reset_follow_up_timer(state)
         await save_user_state_async(phone, state)
-        return "REPLIED", "Greeting: one reply, no follow-ups"
+        return "REPLIED", "Greeting: a reply, no follow-ups"
     if intent == "team":
         language = state.get("language") or language
         line = await _in_customer_language(_TEAM_WILL_REPLY[_kind(language)], language)
@@ -942,7 +940,8 @@ async def _meta_gate(phone: str, text: str, history: list, state: dict, ad_click
             start_time=start_time, send_connecting_notice=False,
         )
         return "REPLIED", "Needs a person: handed to the team" if told else "Needs a person: handoff failed"
-    return "IGNORED", f"Not a course enquiry ({intent})"
+    # "hr" is not a handoff or an ignore: the AI path decides (its extractor + this check must agree) and sends the HR number
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -1072,7 +1071,7 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
 
     # Check escalation
     precomputed_intent = None
-    has_course = None
+    is_lead = None
     if await is_escalated_async(phone):
         is_trial_acceptance = bool(
             re.search(r"^\s*(yes|haan|ha|sure|yeah|free trial|yes free trial|yes\. free trial)\s*$", (text or "").strip(), re.IGNORECASE)
@@ -1086,18 +1085,16 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
         is_timeout_escalation = is_meta_user_key(phone) and state.get("escalation_reason") == SILENT_TIMEOUT_REASON
         should_resume = is_target_ad_inquiry or is_trial_acceptance
         if not should_resume and is_timeout_escalation:
-            has_course = await _has_course(phone, history, state)
-            precomputed_intent = await _meta_dm_intent(text, history, state, has_course, is_target_ad_inquiry)
-            intent = precomputed_intent[0]
-            if intent in ("course", "hr", "ad_click") or (intent == "greeting" and has_course):
-                should_resume = True
+            is_lead = await _is_lead(phone, history, state)
+            precomputed_intent = await _meta_dm_intent(text, history, state, is_lead, is_target_ad_inquiry)
+            should_resume = not stays_silent(state, precomputed_intent[0], is_lead)
         if should_resume:
             from src.state.chat_state import clear_escalation_async
             await clear_escalation_async(phone)
             state["is_escalated"] = False
             state["escalation_reason"] = None
             why_resume = (
-                "silent timeout lead returned with a course message"
+                "silent timeout lead came back"
                 if is_timeout_escalation and not (is_target_ad_inquiry or is_trial_acceptance)
                 else "new ad inquiry or trial acceptance"
             )
@@ -1124,7 +1121,7 @@ async def _execute_pipeline_async(phone: str, text: str, referral: dict = None):
     if is_meta_user_key(phone):
         handled = await _meta_gate(
             phone, text, history, state, is_target_ad_inquiry, start_time, referral,
-            precomputed=precomputed_intent, has_course=has_course,
+            precomputed=precomputed_intent, is_lead=is_lead,
         )
     else:
         handled = await _handle_whatsapp_fast_gate(phone, text, history, state, is_target_ad_inquiry)
@@ -1206,9 +1203,10 @@ async def process_incoming_message_async(phone: str, text: str, referral: dict =
     finally:
         # Drain pending queue if any messages arrived while AI was typing
         try:
-            raw_pending = await ar.lrange(pending_queue_key, 0, -1)
-            await ar.delete(pending_queue_key)
-            await ar.delete(proc_lock_key)
+            async with ar.pipeline(transaction=True) as pipe:  # one step, so a message queued right now is not deleted unread
+                pipe.lrange(pending_queue_key, 0, -1)
+                pipe.delete(pending_queue_key, proc_lock_key)
+                raw_pending, _ = await pipe.execute()
             if raw_pending:
                 pending_msgs = [m.decode() if isinstance(m, bytes) else m for m in raw_pending]
                 combined_pending = "\n".join(pending_msgs)

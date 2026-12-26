@@ -20,12 +20,12 @@
         "session_duration_minutes": 60,
         "minimum_age_years": 8,
         "prior_experience_required": false,
-        "batch_size_range": "30 to 50 students (varies per batch, not confirmed)",
+        "batch_size_range": "30 to 50 students",
         "class_language": [
             "Hindi",
             "Hinglish"
         ],
-        "all_teachers_female": null,
+        "all_teachers_female": true,
         "teacher_gender_constraint": "NA",
         "suitable_for": [
             "Anyone wanting to focus on facial health"
@@ -100,7 +100,7 @@
     },
     "batch_timings": {
         "total_batches": 5,
-        "flexibility_at_enrollment": "Client can change timing and teacher but not the course",
+        "flexibility_at_enrollment": "Timing and teacher can be changed once a month, but not the course",
         "classes_per_day": 1,
         "batches": [
             {
@@ -158,7 +158,7 @@
     "teachers": [
         {
             "name": "Parul mam",
-            "experience_years": "Experienced (teaching and practicing Face Yoga for a long time)",
+            "experience_years": "5+",
             "qualifications": "Experienced Face Yoga Trainer",
             "certifications": [
                 "Natural Face Beautification & Face Yoga Trainer"
@@ -176,26 +176,38 @@
         },
         {
             "name": "Monika mam",
-            "experience_years": null,
-            "qualifications": null,
-            "certifications": [],
-            "specialization": [],
+            "experience_years": "4+",
+            "qualifications": "Experienced Face Yoga Trainer",
+            "certifications": [
+                "Natural Face Beautification & Face Yoga Trainer"
+            ],
+            "specialization": [
+                "Face Stretching & Breathing Exercises",
+                "Lymphatic Massage",
+                "Eye Exercises & Head Massage"
+            ],
             "assigned_batches": [
                 "12:00 PM to 1:00 PM"
             ],
-            "demo_video": null
+            "demo_video": "https://youtube.com/shorts/eS7mrz5v87o"
         },
         {
             "name": "Anamika mam",
-            "experience_years": null,
-            "qualifications": null,
-            "certifications": [],
-            "specialization": [],
+            "experience_years": "3+",
+            "qualifications": "Experienced Face Yoga Trainer",
+            "certifications": [
+                "Natural Face Beautification & Face Yoga Trainer"
+            ],
+            "specialization": [
+                "Facial Muscle Toning",
+                "Jawline & Chin Exercises",
+                "Gua Sha & Jade Roller Massage"
+            ],
             "assigned_batches": [
                 "4:00 PM to 5:00 PM",
                 "5:00 PM to 6:00 PM"
             ],
-            "demo_video": null
+            "demo_video": "https://youtube.com/shorts/-DlrnhBM5k8"
         }
     ],
     "syllabus": {
@@ -219,15 +231,16 @@
     "course_benefits": {
         "focus_areas": [
             "Natural Face Beautification and facial muscle toning",
-            "Double chin reduction, jawline sculpting, and face stretching",
-            "Collagen boosting and lymphatic drainage massage",
+            "Face stretching and exercises for the jawline and chin area",
+            "Collagen massage and lymphatic massage techniques",
             "Relaxing eye exercises, breathing techniques, and head massage",
             "Specialized massage techniques (Guasha, Jade Roller, Ice Cube, Hot Spoon, Deep Cleaning)"
         ],
         "disclaimer": "These are course focus areas only, not guaranteed results — individual outcomes vary based on consistency of practice."
     },
     "what_to_keep_ready": [
-        "Nothing"
+        "No prerequisites to join: no experience needed",
+        "Gua sha, jade roller, ice cubes and a spoon: required for the sessions that teach those massages"
     ],
     "enrollment": {
         "batches_start": "Ongoing — enroll anytime"
@@ -252,6 +265,8 @@
         "sensitive_topic_instruction": "Not provided"
     },
     "demo_videos": {
-        "Parul mam": "https://youtu.be/PzwrL2P8mYQ?si=6yi_xF-Gj5Z3gSa8"
+        "Parul mam": "https://youtu.be/PzwrL2P8mYQ?si=6yi_xF-Gj5Z3gSa8",
+        "Monika mam": "https://youtube.com/shorts/eS7mrz5v87o",
+        "Anamika mam": "https://youtube.com/shorts/-DlrnhBM5k8"
     }
 }

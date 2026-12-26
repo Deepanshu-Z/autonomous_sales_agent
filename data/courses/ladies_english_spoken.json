@@ -1,0 +1,225 @@
+{
+  "_meta": {
+    "version": "1.0",
+    "course": "ladies_english_spoken",
+    "document_status": "active",
+    "language_support": [
+      "en",
+      "hi"
+    ],
+    "last_updated": "2026",
+    "note": "Course-specific data only; shared fields are merged in from global.json by kb_loader. This course has no coupon codes (coupon_code null): the offer price applies directly. Teacher experience and qualifications are not confirmed yet."
+  },
+  "course_overview": {
+    "name": "Online Live Interactive Ladies English Spoken",
+    "mode": "Online Only",
+    "platform": "Sensationz App",
+    "class_format": "Live and interactive",
+    "batch_structure": "Alternate-day batches, 3 days per week (Monday/Wednesday/Friday or Tuesday/Thursday/Saturday)",
+    "session_duration_minutes": 60,
+    "minimum_age_years": 5,
+    "prior_experience_required": false,
+    "batch_size_range": "35 to 50 students",
+    "suitable_for": [
+      "Ladies"
+    ],
+    "duration_options": [
+      "1 Month",
+      "3 Months",
+      "6 Months",
+      "1 Year"
+    ],
+    "recordings_available": false,
+    "certificate_provided": false
+  },
+  "pricing": {
+    "currency": "INR",
+    "gst_included_in_listed_price": false,
+    "gst_percentage": 18,
+    "gst_added_at": "Checkout",
+    "packages": [
+      {
+        "duration": "1 Month",
+        "duration_code": "1M",
+        "base_price": 600,
+        "offer_price": 300,
+        "gst_slab": "18%",
+        "coupon_code": null,
+        "gst_on_offer": 54,
+        "total_with_gst_offer": 354,
+        "per_day_offer": "Rs.10/day"
+      },
+      {
+        "duration": "3 Months",
+        "duration_code": "3M",
+        "base_price": 1200,
+        "offer_price": 600,
+        "gst_slab": "18%",
+        "coupon_code": null,
+        "gst_on_offer": 108,
+        "total_with_gst_offer": 708,
+        "per_day_offer": "Rs.6.7/day"
+      },
+      {
+        "duration": "6 Months",
+        "duration_code": "6M",
+        "base_price": 2000,
+        "offer_price": 900,
+        "gst_slab": "18%",
+        "coupon_code": null,
+        "gst_on_offer": 162,
+        "total_with_gst_offer": 1062,
+        "per_day_offer": "Rs.5/day"
+      },
+      {
+        "duration": "1 Year",
+        "duration_code": "1Y",
+        "base_price": 3200,
+        "offer_price": 1200,
+        "gst_slab": "18%",
+        "coupon_code": null,
+        "gst_on_offer": 216,
+        "total_with_gst_offer": 1416,
+        "per_day_offer": "Rs.3.3/day"
+      }
+    ]
+  },
+  "batch_timings": {
+    "total_batches": 6,
+    "flexibility_at_enrollment": "Timing can be changed once a month",
+    "classes_per_week": 3,
+    "batches": [
+      {
+        "slot": "Afternoon",
+        "days": "Monday/Wednesday/Friday",
+        "time_24h": "12:00-13:00",
+        "time_12h": "12:00 PM to 1:00 PM",
+        "instructors": [
+          "Madhumita"
+        ]
+      },
+      {
+        "slot": "Afternoon",
+        "days": "Tuesday/Thursday/Saturday",
+        "time_24h": "12:00-13:00",
+        "time_12h": "12:00 PM to 1:00 PM",
+        "instructors": [
+          "Madhumita"
+        ]
+      },
+      {
+        "slot": "Afternoon",
+        "days": "Tuesday/Thursday/Saturday",
+        "time_24h": "13:00-14:00",
+        "time_12h": "1:00 PM to 2:00 PM",
+        "instructors": [
+          "Madhumita"
+        ]
+      },
+      {
+        "slot": "Evening",
+        "days": "Monday/Wednesday/Friday",
+        "time_24h": "16:00-17:00",
+        "time_12h": "4:00 PM to 5:00 PM",
+        "instructors": [
+          "Garima"
+        ]
+      },
+      {
+        "slot": "Evening",
+        "days": "Tuesday/Thursday/Saturday",
+        "time_24h": "16:00-17:00",
+        "time_12h": "4:00 PM to 5:00 PM",
+        "instructors": [
+          "Garima"
+        ]
+      },
+      {
+        "slot": "Evening",
+        "days": "Monday/Wednesday/Friday",
+        "time_24h": "17:00-18:00",
+        "time_12h": "5:00 PM to 6:00 PM",
+        "instructors": [
+          "Garima"
+        ]
+      }
+    ],
+    "earliest_batch": "12:00 PM to 1:00 PM",
+    "latest_batch": "5:00 PM to 6:00 PM"
+  },
+  "teachers": [
+    {
+      "name": "Garima",
+      "experience_years": null,
+      "qualifications": null,
+      "certifications": [],
+      "specialization": [],
+      "assigned_batches": [
+        "4:00 PM to 5:00 PM (Monday/Wednesday/Friday)",
+        "4:00 PM to 5:00 PM (Tuesday/Thursday/Saturday)",
+        "5:00 PM to 6:00 PM (Monday/Wednesday/Friday)"
+      ],
+      "demo_video": "https://youtu.be/3VmFcSNY8EQ?si=mmHTb903vl5cmhLQ"
+    },
+    {
+      "name": "Madhumita",
+      "experience_years": null,
+      "qualifications": null,
+      "certifications": [],
+      "specialization": [],
+      "assigned_batches": [
+        "12:00 PM to 1:00 PM (Monday/Wednesday/Friday)",
+        "12:00 PM to 1:00 PM (Tuesday/Thursday/Saturday)",
+        "1:00 PM to 2:00 PM (Tuesday/Thursday/Saturday)"
+      ],
+      "demo_video": "https://youtube.com/shorts/iWyQT71rTOA"
+    }
+  ],
+  "syllabus": {
+    "title": "Speak Easy",
+    "topics_covered": [
+      "Orientation session",
+      "Vocabulary for the topics and speaking session",
+      "Daily conversations (phrases)",
+      "Enriching the dictionary (vocabulary)",
+      "Sentence framing session",
+      "How to introduce yourself (formally and informally)",
+      "Good idioms for regular speaking"
+    ],
+    "conversation_topics": [
+      "Workout",
+      "Home chores",
+      "Cleaning",
+      "School",
+      "Kids' PTM",
+      "Ladies' kitty party",
+      "Restaurant"
+    ]
+  },
+  "course_benefits": {
+    "focus_areas": [
+      "Everyday English conversation practice",
+      "Vocabulary, phrases and common idioms",
+      "Sentence framing",
+      "Introducing yourself formally and informally",
+      "Speaking practice for real situations: school, kids' PTM, restaurant, kitty party"
+    ],
+    "disclaimer": "These are course focus areas, not guaranteed results (such as fluency in a fixed time, a job or an exam score)."
+  },
+  "what_to_keep_ready": [
+    "Notebook and pen",
+    "Phone or laptop with a working microphone",
+    "Quiet place to speak",
+    "Stable internet connection"
+  ],
+  "enrollment": {
+    "batches_start": "Ongoing — enroll anytime"
+  },
+  "not_offered": {
+    "other": [
+      "Course completion certificate",
+      "Class recordings",
+      "Offline studio classes"
+    ]
+  }
+}

@@ -121,6 +121,18 @@ def update_spam_state(state: dict, intent: str):
     return why, changed
 
 
+def stays_silent(state: dict, intent: str, is_lead: bool) -> bool:
+    """
+    The one rule for not answering (WhatsApp, Instagram, Facebook): silence needs proof.
+    "spam" is proof. "ignore" only means the AI could not tell what was meant ("S", "??", "Cll", an emoji): from a
+    stranger it is skipped, from a lead it gets the normal reply, which knows the chat and asks when unsure.
+    Paid / QR-sent leads are always answered. update_spam_state still counts every such message and ends long runs.
+    """
+    if is_protected_from_agent_assignment(state)[0]:
+        return False
+    return intent == "spam" or (intent == "ignore" and not is_lead)
+
+
 def mark_escalated(phone: str, reason: str = "manual"):
     """
     Marks a user's phone number as escalated to a human agent so the AI bot stops automated replies.

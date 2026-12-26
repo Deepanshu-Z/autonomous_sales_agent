@@ -47,7 +47,7 @@ from src.services.razorpay_service import (
 
 router = APIRouter()
 
-AGENT_TRIGGER_WORDS = ["agent", "human", "talk to someone", "real person", "representative", "support"]
+AGENT_TRIGGER_WORDS = ["agent", "human", "talk to someone", "real person", "representative"]  # not "support": "ok, I will call support" is no request
 
 
 _MEDIA_KINDS = ("image", "document", "video", "audio", "sticker")

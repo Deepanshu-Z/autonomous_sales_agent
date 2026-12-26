@@ -6,7 +6,8 @@
 - explicit "spam" while not dm_engaged kills at SPAM_KILL_AFTER (2); 1 ignore + 1 spam does NOT kill.
 - noise / emoji / post-engage "spam" kills at SPAM_STREAK_KILL (5).
 - media-only (voice notes / photos / screenshots) is never killed.
-- WhatsApp free pre-gate drops emoji-only messages (+1 strike, kills at 5) without touching text messages.
+- WhatsApp free pre-gate drops a stranger's emoji-only messages (+1 strike, kills at 5) without touching text messages.
+- stays_silent, the one rule for not answering: clear spam, or an unclear message from a stranger. Never paid / QR-sent leads.
 Run: python scripts/check_spam_kill.py
 """
 import asyncio
@@ -147,6 +148,14 @@ async def main():
     out_em5 = await tasks._handle_whatsapp_fast_gate("919999000111", "🔥", [], state, False)
     assert KILLED == [("919999000111", "auto: spam")] and out_em5[0] == "IGNORED", (KILLED, out_em5)
     assert cs.update_spam_state({"course": "yoga"}, "course") == (None, True)
+
+    # 8. Silence needs proof
+    for state, intent, is_lead, silent in (
+        ({}, "spam", False, True), ({}, "spam", True, True), ({}, "ignore", False, True), ({}, "ignore", True, False),
+        ({}, "none", True, False), ({}, "course", False, False), ({}, "greeting", False, False), ({}, "team", False, False),
+        ({"payment_status": "PAID"}, "spam", True, False), ({"qr_id": "qr_1"}, "ignore", False, False),
+    ):
+        assert cs.stays_silent(state, intent, is_lead) is silent, (state, intent, is_lead)
 
     print("OK: unified spam rules verified (2x spam, 1 ignore + 1 spam safe, 5x noise, greeting neutral, "
           "ad_click unengaged, media exempt, paid/QR exempt, WA free emoji-only gate)")

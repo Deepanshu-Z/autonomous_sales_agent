@@ -17,7 +17,7 @@
       {
         "id": "yoga_30m_3",
         "topic": "Pure Beginner-Friendly Foundation",
-        "message": "Namaste! Agar aapne pehle kabhi yoga nahi kiya hai ya flexibility kam lagti hai, toh bilkul fikar mat kijiye! Hamare batches pure basic foundation se start hote hain jahan asanas slow-pace mein sikhaye jaate hain taaki body bina kisi strain ke naturally open up ho. ✨\n\nKya main aapke saath beginner schedule share karoon? 😊"
+        "message": "Namaste! Agar aapne pehle kabhi yoga nahi kiya hai ya flexibility kam lagti hai, toh bilkul fikar mat kijiye! Hamare batches basic foundation se start hote hain jahan asanas slow-pace mein sikhaye jaate hain. ✨\n\nKya main aapke saath beginner schedule share karoon? 😊"
       },
       {
         "id": "yoga_30m_4",
@@ -26,15 +26,15 @@
       },
       {
         "id": "yoga_30m_5",
-        "topic": "Spine Health & Stress Relief",
-        "message": "Quick wellness fact: Sirf 3 hafte ki regular 45-minute live yoga practice se spine alignment improve hoti hai aur daily mental stress significantly drop hota hai! 🌿\n\nApne din ko positive energy aur peace ke saath shuru karne ke liye kya aap morning batch timing dekhna chahenge? 🙏"
+        "topic": "Posture & Breathing Practice",
+        "message": "Sensationz Yoga classes mein posture, breathing aur meditation — teeno ki practice hoti hai, har class 1 ghante ki. 🌿\n\nKya aap morning batch timing dekhna chahenge? 🙏"
       }
     ],
     "3h": [
       {
         "id": "yoga_3h_1",
-        "topic": "Holistic Syllabus: Pranayama & Sound Healing",
-        "message": "Namaste! 🌸 Sensationz Yoga sirf physical exercise nahi hai. Hamare structured syllabus mein Asanas ke saath Pranayama (Anulom Vilom, Kapalbhati, Bhastrika), Sound Healing, aur Guided Meditation shamil hai jo sleep quality aur internal wellness ko naturally enhance karta hai. ✨\n\nKya aap holistic syllabus explore karna chahenge? 😊"
+        "topic": "Asana, Pranayama & Meditation",
+        "message": "Namaste! 🌸 Sensationz Yoga sirf physical exercise nahi hai. Hamare syllabus mein Asanas ke saath Pranayama aur Meditation bhi shamil hai. ✨\n\nKya aap syllabus explore karna chahenge? 😊"
       },
       {
         "id": "yoga_3h_2",
@@ -53,8 +53,8 @@
       },
       {
         "id": "yoga_3h_5",
-        "topic": "Weight Balance & Core Energy",
-        "message": "Regular mindful yoga se metabolism naturally active hota hai aur core strength badhti hai — bina kisi harsh diet ya exhaustion ke! Healthy lifestyle shuru karne ka yeh sabse natural tarika hai. 🌸\n\nKya aap morning ya evening slot mein join karna chahenge? 🙏"
+        "topic": "Strength & Flexibility Practice",
+        "message": "Hamare Yoga syllabus mein Power Yoga, Surya Namaskar, strength building aur flexibility training bhi shamil hain! 🌸\n\nKya aap morning ya evening slot mein join karna chahenge? 🙏"
       }
     ],
     "6h_step3": [
@@ -65,8 +65,8 @@
       },
       {
         "id": "yoga_6h1_2",
-        "topic": "Joint Mobility & Neck-Back Care",
-        "message": "Long desk working hours ya daily household work se neck aur lower back stiff ho jaati hai? Hamari female instructors special gentle stretching aur posture-correction techniques sikhate hain jo spine ko relief dete hain. 🧘‍♀️\n\nAapko kis timing mein join karna comfortable rahega?"
+        "topic": "Desk Yoga & Posture Practice",
+        "message": "Din bhar desk par baithna padta hai? Hamare syllabus mein Desk Yoga, gentle stretching aur posture correction ki practice bhi hoti hai. 🧘‍♀️\n\nAapko kis timing mein join karna comfortable rahega?"
       },
       {
         "id": "yoga_6h1_3",
@@ -75,8 +75,8 @@
       },
       {
         "id": "yoga_6h1_4",
-        "topic": "Daily Energy & Vitality Boost",
-        "message": "Morning mein bas 45 minute yoga karne se din bhar energy levels double rehte hain aur lethargy door hoti hai. Healthy daily routine build karne ka best time abhi hai! 🌟\n\nKya main aapke liye seat reserve karoon? Bas batayein kaunsa time best rahega! 🙏"
+        "topic": "Morning Routine",
+        "message": "Subah ka 1 ghanta apne liye — live yoga class ke saath din ki shuruaat kijiye! 🌟\n\nKya main aapke liye seat reserve karoon? Bas batayein kaunsa time best rahega! 🙏"
       },
       {
         "id": "yoga_6h1_5",
@@ -87,13 +87,13 @@
     "6h_step4": [
       {
         "id": "yoga_6h2_1",
-        "topic": "Breathwork for Anxiety & Deep Sleep",
-        "message": "Namaste! ✨ Kya aapko pata hai? Hamari classes mein Pranayama aur Shavasana sound resonance technique se insomnia aur anxiety naturally control hoti hai. Hazaron students ne sleep quality improve hone ka feedback diya hai! 🌙🧘‍♀️\n\nKya aap kal subah se session start karna chahenge?"
+        "topic": "Pranayama & Meditation Practice",
+        "message": "Namaste! ✨ Hamari classes mein asanas ke saath Pranayama aur Meditation ki guided practice bhi hoti hai. 🧘‍♀️\n\nKya aap kal subah se session start karna chahenge?"
       },
       {
         "id": "yoga_6h2_2",
-        "topic": "Personal Teacher Feedback During Live Class",
-        "message": "Sensationz App par teacher aapke posture ko live screen par dekhte hain aur correct karte hain: 'Back seedhi rakhiye', 'Shoulder relax kijiye'. Yeh personal attention recorded apps se 10 guna zyada effective hai! 📱✨\n\nKaunsa batch aapke schedule mein best fit hota hai? 😊"
+        "topic": "Teacher Feedback During Live Class",
+        "message": "Sensationz App par teacher live class mein aapke posture ko dekhkar guide karte hain: 'Back seedhi rakhiye', 'Shoulder relax kijiye'. 📱✨\n\nKaunsa batch aapke schedule mein best fit hota hai? 😊"
       },
       {
         "id": "yoga_6h2_3",
@@ -114,28 +114,28 @@
     "6h_step5_trials": [
       {
         "id": "yoga_offer_1",
-        "topic": "Last Extension — Final Chance",
-        "message": "Namaste! 🙏 Aapka ₹600 / 3-month offer khatam hone wala tha, lekin humne aapke number par ise *aakhri baar* extend kiya hai ⏳\n\nYeh *final chance* hai — iske baad yeh offer hata diya jayega.\n\nClaim karne ke liye bas *YES* likh dijiye! 🔒"
+        "topic": "Friendly Reminder",
+        "message": "Namaste! 🙏 Live Yoga Classes ke liye ek chhota sa reminder — 3 Months package ₹600 (+5% GST) mein hai.\n\nJoin karne ke liye bas *YES* likh dijiye! 😊"
       },
       {
         "id": "yoga_offer_2",
-        "topic": "Offer Expiring — Extended One Last Time",
-        "message": "Hello! 🌸 Aapke number par jo ₹600 / 3-month offer active tha, woh ab *expire hone ke bilkul kareeb* hai ⏳\n\nHumne ise *last time* ke liye extend kiya hai taaki aap Live Yoga Classes join kar sakein. Iske baad yeh offer wapas nahi milega.\n\nClaim karne ke liye *YES* reply karein! 🔒"
+        "topic": "Reply YES to Start",
+        "message": "Hello! 🌸 Agar aap Live Yoga Classes join karna chahte hain, toh 3 Months package ₹600 (+5% GST) mein hai.\n\n*YES* reply karein, hum timing set karne mein help karenge!"
       },
       {
         "id": "yoga_offer_3",
-        "topic": "Final Reminder — Offer Closing Soon",
-        "message": "Hi! 😊 Yeh aapka *aakhri reminder* hai — ₹600 / 3-month offer ab *jaldi hi band* ho raha hai ⏳\n\nAgar aap Live Yoga Classes ka hissa banna chahte hain, toh isse abhi claim kar lijiye, warna yeh offer chala jayega!\n\nBas *YES* likh dijiye 🔒"
+        "topic": "Still Interested?",
+        "message": "Hi! 😊 Kya aap abhi bhi Live Yoga Classes mein interested hain? 3 Months package ₹600 (+5% GST) mein hai.\n\nHaan toh bas *YES* likh dijiye!"
       },
       {
         "id": "yoga_offer_4",
-        "topic": "Extended For The Final Time",
-        "message": "Namaste! ✨ Humne aapke liye ₹600 / 3-month offer ko *final baar* extend kiya hai.\n\nYeh aapka *last mauka* hai — iske baad yeh offer hata diya jayega ⏳\n\nLive Yoga Classes mein apni seat pakki karne ke liye abhi *YES* reply karein! 🔒"
+        "topic": "One Step Left",
+        "message": "Namaste! ✨ Live Yoga Classes shuru karne ke liye bas ek batch chunna hai. 3 Months package ₹600 (+5% GST) mein hai.\n\nAage badhne ke liye *YES* reply karein!"
       },
       {
         "id": "yoga_offer_5",
-        "topic": "Very Little Time Left",
-        "message": "Hello! 🙏 Bahut kam time bacha hai — aapka ₹600 / 3-month offer *jaldi expire* ho jayega ⏳\n\nAgar Live Yoga Classes join karna chahte hain, toh abhi *YES* likh dijiye. Hum aapka timing aur registration turant set kar denge! 🔒"
+        "topic": "We Are Here to Help",
+        "message": "Hello! 🙏 Fees, timing ya teacher ke baare mein koi sawaal ho toh pooch lijiye. 3 Months package ₹600 (+5% GST) mein hai.\n\nJoin karna ho toh *YES* likh dijiye! 😊"
       }
     ]
   }

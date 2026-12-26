@@ -1,0 +1,142 @@
+{
+  "course": "kids_bollywood_dance",
+  "course_name": "Online Live Interactive Kids Bollywood Dance (Freestyle)",
+  "cadence_description": "30m -> 3h -> 6h (+6h) -> 6h (+6h) -> 6h (+6h friendly reminder)",
+  "stages": {
+    "30m": [
+      {
+        "id": "kids_dance_30m_1",
+        "topic": "Age-Specific Live Batches",
+        "message": "Hello! 😊 Sensationz Kids Bollywood Dance (Freestyle) mein bachon ke liye 3 age-specific evening batches hain (Monday to Friday, 1 hour):\n\n• 5:00 PM to 6:00 PM (Ages 5–10 yrs) — Gresi Gurung\n• 6:00 PM to 7:00 PM (Ages 2.5–5+ yrs) — Kanchan Sharma\n• 6:00 PM to 7:00 PM (Ages 7–13 yrs) — Gresi Gurung\n\nAapke bachche ke liye kaunsa batch best rahega?"
+      },
+      {
+        "id": "kids_dance_30m_2",
+        "topic": "Fun Bollywood Freestyle from Home",
+        "message": "Hi! 🎶 Kids Bollywood Dance (Freestyle) classes live aur interactive hoti hain — bachche ghar baithe online join kar sakte hain, bina kisi academy jaane-aane ke.\n\nKya main aapke bachche ke age group ke hisaab se batch details share karoon? 😊"
+      },
+      {
+        "id": "kids_dance_30m_3",
+        "topic": "Daily Class Recordings Provided",
+        "message": "Ek helpful feature: Agar kisi din school work ya family routine ki wajah se live class miss ho jaye, toh har class ki recording roz class ke baad provide ki jaati hai! 🎥\n\nKya aap evening 5–6 PM ya 6–7 PM batch explore karna chahenge? 😊"
+      },
+      {
+        "id": "kids_dance_30m_4",
+        "topic": "Beginner-Friendly Step-by-Step Learning",
+        "message": "Hello! 🌸 Agar bachche ne pehle kabhi dance nahi seekha, toh koi baat nahi — yeh classes beginners ke liye suitable hain aur steps simple, age-appropriate tarike se sikhaye jaate hain.\n\nAap kaunsa timing prefer karenge? 😊"
+      },
+      {
+        "id": "kids_dance_30m_5",
+        "topic": "Learn Comfortably With Same-Age Peers",
+        "message": "Hamari Kids Dance classes age-specific batches mein chalti hain — 2.5–5+ yrs, 5–10 yrs, aur 7–13 yrs — taaki bachche apne age group ke saath comfortably seekh sakein! 💃\n\nKya main aapko fees aur timing details bhejoon?"
+      }
+    ],
+    "3h": [
+      {
+        "id": "kids_dance_3h_1",
+        "topic": "Meet the Instructors",
+        "message": "Hello! 😊 Kids Bollywood Dance batches mein do instructors live classes leti hain:\n\n• Gresi Gurung — 5–6 PM (5–10 yrs) aur 6–7 PM (7–13 yrs)\n• Kanchan Sharma — 6–7 PM (2.5–5+ yrs)\n\nDono ke preview video links bhi available hain. Kya main aapko share karoon?"
+      },
+      {
+        "id": "kids_dance_3h_2",
+        "topic": "Simple Home Setup",
+        "message": "Hi! 🏠 Classes join karne ke liye koi special equipment nahi chahiye — bas comfortable dance wear, paani ki bottle, stable internet aur hilne-jhulne ke liye thodi khuli jagah.\n\nAap 5–6 PM ya 6–7 PM mein se kaunsa batch dekhna chahenge?"
+      },
+      {
+        "id": "kids_dance_3h_3",
+        "topic": "Rhythm, Expressions & Coordination Focus",
+        "message": "In live Bollywood (Freestyle) sessions mein bachche step-by-step choreography, rhythm, coordination aur expressions ki practice karte hain — ek friendly aur interactive environment mein. 🎶\n\nKya main package fees share karoon? 😊"
+      },
+      {
+        "id": "kids_dance_3h_4",
+        "topic": "Batch Change Option Once a Month",
+        "message": "School ya tuition timings change ho jayein toh koi tension nahi! 🔁 Students mahine mein 1 baar apna batch timing change kar sakte hain.\n\nAap abhi kaunsa slot select karna chahenge? 😊"
+      },
+      {
+        "id": "kids_dance_3h_5",
+        "topic": "Evening Classes After School",
+        "message": "Saare Kids Bollywood Dance batches evening mein (5–6 PM aur 6–7 PM, Monday to Friday) hote hain, taaki school timings ke saath easily fit ho sakein. ⏰\n\nAapke bachche ke liye kaunsa time convenient rahega?"
+      }
+    ],
+    "6h_step3": [
+      {
+        "id": "kids_dance_6h1_1",
+        "topic": "3 Months Package Details",
+        "message": "Hi! 😊 Kids Bollywood Dance (Freestyle) ka 3 Months package ₹600 (+18% GST) mein available hai — yeh lagbhag ₹6.7 per day padta hai.\n\nLive classes + daily recordings is package mein shamil hain. Kya main enrollment steps share karoon?"
+      },
+      {
+        "id": "kids_dance_6h1_2",
+        "topic": "1 Month Starter Package",
+        "message": "Agar aap chhote plan se shuru karna chahte hain, toh 1 Month package ₹300 (+18% GST) mein available hai — lagbhag ₹10 per day. 🌟\n\nKya main aapke liye batch timing check karoon? 😊"
+      },
+      {
+        "id": "kids_dance_6h1_3",
+        "topic": "6 Months & 1 Year Packages",
+        "message": "Longer plans mein 6 Months package ₹900 (+18% GST) aur 1 Year package ₹1,200 (+18% GST) mein available hai (daily live classes + recordings included). 🎶\n\nAap kaunsa duration prefer karenge?"
+      },
+      {
+        "id": "kids_dance_6h1_4",
+        "topic": "5 Years Package Option",
+        "message": "Hello! 🌟 Regular learners ke liye 5 Years package ₹2,500 (+18% GST) mein bhi available hai — lagbhag ₹1.4 per day. (Is course mein completion certificate nahi diya jaata.)\n\nKya main sabhi packages aur GST breakdown share karoon?"
+      },
+      {
+        "id": "kids_dance_6h1_5",
+        "topic": "Transparent Fee Breakdown",
+        "message": "Sensationz Kids Bollywood Dance ke sabhi plans one-time payments hain — koi auto-debit ya hidden charges nahi hote. Listed prices ke alawa sirf 18% GST checkout par add hota hai. 🙏\n\nKoi sawaal ho toh pooch lijiye! 😊"
+      }
+    ],
+    "6h_step4": [
+      {
+        "id": "kids_dance_6h2_1",
+        "topic": "6–7 PM Has Two Age-Specific Batches",
+        "message": "Hello! 😊 Ek chhoti si detail: 6:00 PM to 7:00 PM slot mein do alag age-specific batches chalte hain:\n\n• Ages 2.5–5+ yrs — Kanchan Sharma\n• Ages 7–13 yrs — Gresi Gurung\n\nAapke bachche ke liye kaunsa batch sahi rahega?"
+      },
+      {
+        "id": "kids_dance_6h2_2",
+        "topic": "Attending Live Classes on Sensationz App",
+        "message": "Sensationz App Android aur iPhone dono par available hai. Enrollment ke baad aap app mein login karke live Kids Dance classes aur daily recordings access kar sakte hain. 📱\n\nKya main enrollment process bataoon? 😊"
+      },
+      {
+        "id": "kids_dance_6h2_3",
+        "topic": "1 Month vs 3 Months Comparison",
+        "message": "Aap 1 Month (₹300 + 18% GST) se start kar sakte hain, ya 3 Months (₹600 + 18% GST) choose kar sakte hain — dono mein same live classes aur daily recordings milti hain. 🌸\n\nAap kaunsa option prefer karenge?"
+      },
+      {
+        "id": "kids_dance_6h2_4",
+        "topic": "Instructor Preview Videos Available",
+        "message": "Hi! 🎬 Agar aap join karne se pehle teaching style dekhna chahte hain, toh Gresi Gurung aur Kanchan Sharma dono ke short preview videos available hain.\n\nKya main aapko unke video links share karoon? 😊"
+      },
+      {
+        "id": "kids_dance_6h2_5",
+        "topic": "Join Online From Anywhere",
+        "message": "Sensationz Kids Bollywood Dance classes poori tarah online hain, toh aap kahin se bhi ghar baithe join kar sakte hain — classes Hindi aur English dono mein conducted hoti hain. 🌍\n\nKya main aapka batch slot check karoon?"
+      }
+    ],
+    "6h_step5_trials": [
+      {
+        "id": "kids_dance_offer_1",
+        "topic": "Friendly Reminder",
+        "message": "Namaste! 🙏 Kids Bollywood Dance (Freestyle) classes ke liye ek chhota sa reminder — 3 Months package ₹600 (+18% GST) mein available hai.\n\nJoin karne ke liye bas *YES* likh dijiye! 😊"
+      },
+      {
+        "id": "kids_dance_offer_2",
+        "topic": "Reply YES to Start",
+        "message": "Hello! 🌸 Agar aap Kids Bollywood Dance (Freestyle) classes join karna chahte hain, toh 3 Months package ₹600 (+18% GST) mein available hai.\n\n*YES* reply karein, hum batch aur timing select karne mein help karenge!"
+      },
+      {
+        "id": "kids_dance_offer_3",
+        "topic": "Still Interested?",
+        "message": "Hi! 😊 Kya aap abhi bhi Kids Bollywood Dance (Freestyle) classes mein interested hain? 3 Months package ₹600 (+18% GST) mein available hai.\n\nHaan toh bas *YES* likh dijiye!"
+      },
+      {
+        "id": "kids_dance_offer_4",
+        "topic": "One Step Left",
+        "message": "Namaste! ✨ Kids Bollywood Dance (Freestyle) shuru karne ke liye bas batch timing aur package chunna hai. 3 Months package ₹600 (+18% GST) mein available hai.\n\nAage badhne ke liye *YES* reply karein!"
+      },
+      {
+        "id": "kids_dance_offer_5",
+        "topic": "We Are Here to Help",
+        "message": "Hello! 🙏 Timing, age group, teacher ya fees ke baare mein koi bhi sawaal ho toh pooch lijiye. 3 Months package ₹600 (+18% GST) mein available hai.\n\nJoin karna ho toh *YES* likh dijiye! 😊"
+      }
+    ]
+  }
+}

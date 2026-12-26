@@ -48,13 +48,13 @@
       },
       {
         "id": "general_3h_4",
-        "topic": "Health, Creativity & Mental Detox",
-        "message": "Chahe health aur wellness ke liye Yoga ho, fun cardio ke liye Bollywood Dance, ya shastriya kala ke liye Kathak — din ka 1 ghanta aapke sharir aur man dono ko recharge kar deta hai! 🌿\n\nKaunsa timing aapke schedule mein fit baithta hai? 😊"
+        "topic": "Yoga, Dance & Kathak",
+        "message": "Yoga, Bollywood Dance ya Kathak — din ka 1 ghanta apni pasand ki cheez seekhne ke liye! 🌿\n\nKaunsa timing aapke schedule mein fit baithta hai? 😊"
       },
       {
         "id": "general_3h_5",
-        "topic": "Flexible Monthly Batch Switching",
-        "message": "Hamari academy par aap 1 month complete hone ke baad apna batch timing easily switch kar sakte hain agar aapka daily routine badalta hai. Full convenience guaranteed hai! 🌸\n\nKya main batch timings aapke saath share karoon? 🙏"
+        "topic": "Monthly Batch Switching",
+        "message": "Agar aapka daily routine badalta hai, toh aap mahine mein 1 baar apna batch timing change kar sakte hain. 🌸\n\nKya main batch timings aapke saath share karoon? 🙏"
       }
     ],
     "6h_step3": [
@@ -114,28 +114,28 @@
     "6h_step5_trials": [
       {
         "id": "general_offer_1",
-        "topic": "Last Extension — Final Chance",
-        "message": "Namaste! 🙏 Aapka special 3-month offer khatam hone wala tha, lekin humne aapke number par ise *aakhri baar* extend kiya hai ⏳\n\nYeh *final chance* hai — iske baad yeh offer hata diya jayega.\n\nClaim karne ke liye bas *YES* likh dijiye! 🔒"
+        "topic": "Friendly Reminder",
+        "message": "Namaste! 🙏 Hamari live classes ke liye ek chhota sa reminder — 1 Month aur 3 Months ke packages available hain.\n\nJoin karne ke liye bas *YES* likh dijiye! 😊"
       },
       {
         "id": "general_offer_2",
-        "topic": "Offer Expiring — Extended One Last Time",
-        "message": "Hello! 🌸 Aapke number par jo special 3-month offer active tha, woh ab *expire hone ke bilkul kareeb* hai ⏳\n\nHumne ise *last time* ke liye extend kiya hai taaki aap hamari live classes join kar sakein. Iske baad yeh offer wapas nahi milega.\n\nClaim karne ke liye *YES* reply karein! 🔒"
+        "topic": "Reply YES to Start",
+        "message": "Hello! 🌸 Agar aap hamari live classes join karna chahte hain, toh 1 Month aur 3 Months ke packages available hain.\n\n*YES* reply karein, hum timing set karne mein help karenge!"
       },
       {
         "id": "general_offer_3",
-        "topic": "Final Reminder — Offer Closing Soon",
-        "message": "Hi! 😊 Yeh aapka *aakhri reminder* hai — special 3-month offer ab *jaldi hi band* ho raha hai ⏳\n\nAgar aap hamari live classes ka hissa banna chahte hain, toh isse abhi claim kar lijiye, warna yeh offer chala jayega!\n\nBas *YES* likh dijiye 🔒"
+        "topic": "Still Interested?",
+        "message": "Hi! 😊 Kya aap abhi bhi hamari live classes mein interested hain? 1 Month aur 3 Months ke packages available hain.\n\nHaan toh bas *YES* likh dijiye!"
       },
       {
         "id": "general_offer_4",
-        "topic": "Extended For The Final Time",
-        "message": "Namaste! ✨ Humne aapke liye special 3-month offer ko *final baar* extend kiya hai.\n\nYeh aapka *last mauka* hai — iske baad yeh offer hata diya jayega ⏳\n\nhamari live classes mein apni seat pakki karne ke liye abhi *YES* reply karein! 🔒"
+        "topic": "One Step Left",
+        "message": "Namaste! ✨ Hamari live classes shuru karne ke liye bas ek batch chunna hai. 1 Month aur 3 Months ke packages available hain.\n\nAage badhne ke liye *YES* reply karein!"
       },
       {
         "id": "general_offer_5",
-        "topic": "Very Little Time Left",
-        "message": "Hello! 🙏 Bahut kam time bacha hai — aapka special 3-month offer *jaldi expire* ho jayega ⏳\n\nAgar hamari live classes join karna chahte hain, toh abhi *YES* likh dijiye. Hum aapka timing aur registration turant set kar denge! 🔒"
+        "topic": "We Are Here to Help",
+        "message": "Hello! 🙏 Fees, timing ya teacher ke baare mein koi sawaal ho toh pooch lijiye. 1 Month aur 3 Months ke packages available hain.\n\nJoin karna ho toh *YES* likh dijiye! 😊"
       }
     ]
   }

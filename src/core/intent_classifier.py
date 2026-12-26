@@ -90,6 +90,7 @@ It is NOT "hr" when they only say what they do or know: their job, workplace or 
 - asks to be called or to talk to a person, or asks for our phone number
 "course" - anything about joining our classes, or about Sensationz itself:
 - courses, a course name on its own, fees, offers, timings, trial or demo, videos, teachers, how classes work, the app, one-to-one classes, also a class we may not teach
+- says our price is lower in our app, website, an ad or for someone else, that we ask for more, or asks for a better price or extra offer, even when annoyed or calling it cheating
 - paying, a payment that failed or will not go through, or asking for the payment link or QR again
 - where we are, who we are, whether we are genuine, which language classes are in
 - an answer to something we asked, however short: yes or no, a choice, a time such as "morning", their name, phone number or email, "done", "I paid", or something about themselves that answers it (their work, when they are free, where they live)
@@ -179,6 +180,9 @@ def _empty_flags() -> Dict[str, Any]:
         "claims_payment_or_enrollment": False,
         "cannot_access_classes": False,
         "wants_schedule_change": False,
+        "wants_other_price": False,
+        "other_price_amount": None,
+        "other_price_is_listed": False,
         "timing_ambiguous": False,
         "ambiguous_hour": None,
         "ambiguous_timing_candidates": None,
@@ -280,7 +284,7 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
    - You MUST translate and map it directly to the exact matching canonical package string from the Allowed Canonical Packages in context (e.g. "1 Month", "3 Months", "6 Months", "1 Year").
    - Output ONLY the exact canonical English string from the allowed list, or null. NEVER output foreign language text or unlisted intervals.
    - CRITICAL UNAVAILABLE / UNOFFERED PACKAGE GUARD:
-     • If customer asks for, selects, or mentions a duration or package NOT in Allowed Canonical Packages (e.g. "2 years", "2 yearly", "5 years", "2 months", "15 days", "6 weeks", "lifetime"), set selected_package to null!
+     • If customer asks for, selects, or mentions a duration or package NOT in Allowed Canonical Packages (e.g. "2 years", "2 yearly", "2 months", "15 days", "6 weeks", "lifetime"), set selected_package to null!
      • NEVER guess, invent, round, snap, or substitute an unoffered package to an allowed package (e.g. NEVER convert "2 yearly" or "2 years" to "1 Year")!
      • Set unoffered_type to "PACKAGE", set unoffered_value to the requested duration (e.g. "2 Years"), and set customer_intent to "QUESTION".
    - CRITICAL NEGATIVE GUARD: NEVER extract "1 week", "2 days", or arbitrary intervals as a package! Sensationz only offers packages listed in the course catalog. Set to null if the customer is asking a question or expressing doubt.
@@ -375,6 +379,7 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
     - "OUT_OF_SCOPE": Customer is asking an off-topic or general knowledge question completely unrelated to Sensationz Performing Arts Academy (e.g. coding/programming, syntax errors, recipes, general trivia, homework, jokes, medical advice, politics, general AI tasks). When assigned, set "is_out_of_scope" = true and set "question_summary" = "Off-topic query about [topic]".
     - "QUESTION": Customer is asking an informational question or inquiring about schedule/policies (e.g. "kathak b sikhate ho ?", "fees kitni hai?", "timing kya hai?", "flexible timings", "can I switch batch?", "how to apply?", "what is syllabus?").
       • CRITICAL NEGATIVE GUARD (OBJECTION ANSWERING): If the AI in the recent transcript asked what is holding the customer back, why they are hesitating, or asked if it's timing or fees (e.g. "kya cheez rok rahi hai? Kya timing, fees...?"), and the customer answers by naming an obstacle/topic (e.g. "timings", "timing", "fees", "price", "paise", "cost", "offline", "subah"), this is an OBJECTION REASON ("DISINTEREST"), NOT A "QUESTION"! NEVER output "QUESTION" when the customer is naming what is holding them back!
+    - "COURSE_SELECTION": Customer says which course they want to learn or join, or wants to change to another course (e.g. "kathak seekhna hai", "yoga me switch karna hai", "ab yoga join karna hai"). Only asking about a course ("yoga bhi sikhate ho?", "yoga ki fees?") is "QUESTION".
     - "TIMING_SELECTION": Customer is selecting or stating their preferred batch timing (e.g. "morning 7 am", "shaam 6 baje", "7:00-8:00 AM", "subah ka batch").
     - "TEACHER_SELECTION": Customer is selecting or stating their preferred instructor/teacher (e.g. "madhuri mam", "i want sneha mam", "vibha mittal", "aditi vyas").
     - "DAY_SELECTION": Customer is selecting or stating their preferred batch days (e.g. "tuesday thursday", "weekend batch", "sat sun", "tue/thu", "sat & sun").
@@ -476,6 +481,19 @@ If customer says "nahi abhi tak nahi kiya" -> app_installed_stated: "denied", pr
    - "spam" (in ANY language, incl. Hinglish): unwanted promo/AI-video/content-creator/editing/marketing/B2B/collab/commission-to-promote pitches (a student asking for a referral/group discount to join with friends is "none"), follow/like/subscribe requests, unrelated links or broadcast forwards, crypto/lottery/betting/loan scams, or flirting/sexual/vulgar requests (e.g. "xxx", explicit slurs or sexual favors without a refund complaint).
    - "ignore" (in ANY language, incl. Hindi/Hinglish): meaningless keyboard gibberish (incl. 1-2 random letters with no answer context, e.g. "xk", "z"), foreign-language text unrelated to our classes (e.g. unrelated news/sentences), pure compliments/appreciation with no question (e.g. "very nice video", "laajawab performance"), or wrong-recipient / accidental messages (e.g. "wrong number", "bhai packet gate pe rakh dena", unrelated order/delivery messages). When genuinely unsure whether it could be a class enquiry, use "none".
 
+30. "wants_other_price":
+   - boolean, default false. Judge by MEANING of the LATEST message, in ANY language or script. Set true when it:
+     • says or implies that our price is lower somewhere else (our app, website, an ad, Instagram, a friend or student who paid less, an earlier price) or that we are asking for more than that, also when annoyed or angry about it ("ye to cheating hai"), offers a screenshot of that price, or asks whether a price they saw there is right ("app me 500 likha hai, sahi hai?"); or
+     • asks for a lower / special / last price; or
+     • asks for or about any discount or offer beyond our prices once those prices are in the transcript (friends or family joining together, student, longer package, "extra offer mil sakta hai?").
+   - Set false for: asking our fees, offer price, GST or extra charges; asking whether there is any offer or discount while our prices are NOT in the transcript yet; answering OUR OWN message that offered them extra discounts or a special offer ("Would you like extra discounts?" -> "haan chahiye", "kitna milega?"), or asking how long our offer lasts; comparing two of our own courses ("dance 600 ka hai to kathak 1500 ka kyu?"); our own per-day price ("aapne 6 rupay roz bola tha"); only saying it is expensive; another academy's price; the trial / 1 Week Pass price; asking for a coupon code; classes not showing in the app; a refund demand.
+   - When true, is_complaint_or_refund stays false even if they are angry or call us cheats (true only if they ask for their money back). This rule changes no other field.
+
+31. "other_price_amount":
+   - number or null. Only with wants_other_price: the price in rupees they say they saw, someone else paid, or they want to pay (e.g. "app me 700 hai, 826 kyu maang rahe ho" -> 700). null when they name no such price, or name only the price WE are asking for ("tum 700 maang rahe ho, app me kam hai" -> null).
+
+32. Asking for our customer support / support team itself ("customer support chahiye", "connect me to support") is requests_human_agent true and customer_intent "AGENT_REQUEST". Only mentioning support, or asking for its phone number, is not ("ok, I will call support", "the support number is not working", "support number fir se bhejo").
+
 RESPOND ONLY WITH STRICT JSON matching this schema:
 {
   "app_installed_stated": "confirmed" | "denied" | "unmentioned",
@@ -490,6 +508,8 @@ RESPOND ONLY WITH STRICT JSON matching this schema:
   "language_unclear": boolean,
   "wants_trust_proof": boolean,
   "wants_schedule_change": boolean,
+  "wants_other_price": boolean,
+  "other_price_amount": number | null,
   "selected_teacher": string | null,
   "selected_days": string | null,
   "selected_package": string | null,
@@ -537,6 +557,7 @@ Rules:
 - Informational questions are not selections. Casual acknowledgements are OTHER.
 - A future start date is purchase intent, not disinterest.
 - STOP_MESSAGING, COMPLAINT, AGENT_REQUEST, PHONE_CALL_REQUEST, PAYMENT_CLAIM, and PAYMENT_REQUEST must be distinguished carefully.
+- AGENT_REQUEST / requests_human_agent: they ask for a person, an agent or our customer support ("customer support chahiye", "connect me to support"). Only mentioning support ("ok, I will call support", "the support number is not working"), asking for its phone number, or a general "help me" is not a request.
 - PAYMENT_REQUEST means asking how to pay or asking for QR/link. PAYMENT_CLAIM means saying payment was already completed.
 - When "Payment QR Already Sent" is yes, requests_qr / PAYMENT_REQUEST is true ONLY if the latest message itself asks for the QR/link/UPI details again, says it was not received or cannot be scanned, or asks how to pay. Acknowledgements ("ok", "yes", "will pay soon"), thanks and other questions are false, whatever the bot's previous message said.
 - Demo-video requests are not tutorial-video requests. App and trial guide requests are separate from teacher demos.
@@ -545,6 +566,8 @@ Rules:
 - wants_trust_proof is true when the customer doubts whether Sensationz is genuine/registered or asks for proof (GST number, registration, reviews, ratings, social media). A calm doubt is NOT is_complaint_or_refund; anger, refund demands and threats are.
 - wants_hr is true ONLY when the latest message is the person wanting to WORK for Sensationz or needing our HR (job, vacancy, internship, CV, wanting to teach or train here, e.g. "main sikhana chahti hun", "do you hire teachers?", "teaching opportunities?", salary/resignation/experience letter, asking for the HR contact). Wanting to LEARN is never HR. Only saying what they do or know (their job, workplace or profession, having no job, when they are free, "I am an instructor myself") is false, as are questions about our teachers, teacher-training or job-oriented courses, placement, a government-job or salary question about what a course leads to, "how much pay" about our fees, and a job/interview named only as the reason for learning or as why they are busy. If unsure, false.
 - wants_schedule_change is true when the LATEST message wants or insists on a class time / teacher / days / start date different from the batch they already have, or says it does not suit them, including transcript-dependent follow-ups ("you said yes", "you told me that time"); false for questions about their own class, plain acknowledgements, and simply attending or starting their existing batch ("from today").
+- wants_other_price (judge the LATEST message by meaning, in any language) is true when it says or implies our price is lower somewhere else (our app, website, an ad, Instagram, a friend or student who paid less, an earlier price) or that we ask for more than that, also when annoyed or angry about it, offers a screenshot of that price, or asks whether a price they saw there is right ("app me 500 likha hai, sahi hai?"); when it asks for a lower / special / last price; or when it asks for or about any discount or offer beyond our prices once those prices are in the transcript (friends or family joining together, student, longer package). It is false when they answer OUR OWN message that offered them extra discounts or a special offer ("Would you like extra discounts?" -> "haan chahiye", "kitna milega?"), and false for asking our fees, offer price, GST or extra charges; asking whether there is any offer or discount while our prices are NOT in the transcript yet; asking how long our offer lasts; comparing two of our own courses ("dance 600 ka hai to kathak 1500 ka kyu?"); our own per-day price ("aapne 6 rupay roz bola tha"); only saying it is expensive; another academy's price; the trial / 1 Week Pass price; asking for a coupon code; classes not showing in the app; a refund demand. When true, is_complaint_or_refund stays false even if they are angry or call us cheats (true only if they ask for their money back). This rule changes no other field.
+- other_price_amount: only with wants_other_price, the price in rupees they saw, someone else paid, or they want to pay ("app me 700 hai, 826 kyu maang rahe ho" -> 700); null when they name none, or only the price WE ask for ("tum 700 maang rahe ho, app me kam hai" -> null).
 - Words like ok, yes, sir, mam, plz, pls, thanks do not make a message Hinglish; judge the whole message. language_unclear is true for acknowledgements, numbers/times, names, emails, single words, emojis (keep the earlier language); false when there are enough real words or an explicit language request.
 - Set question_summary only for QUESTION. Set conversation_summary to a short factual summary or null.
 - spam_signal: "none" | "spam" | "ignore" (default "none"). Judge by MEANING in ANY language/script (never flag a genuine enquiry just because it is in an Indian regional language or fancy Unicode font). "none" for anything about classes, fees, timings, payments, stop/opt-out, HR/teaching jobs, complaints/refunds (even angry refund accusations), existing-student/event questions, short replies/answers to a prior bot question ("ok", "yes", "hi", "7", "3"), `[MEDIA:...]` payment-app receipts (Paytm/PhonePe/BHIM/super.money/Canara/GPay promo captions), or WhatsApp `catalog_id` order payloads. "spam" (any language, incl. Hinglish) for unwanted promo/AI-video/editing/marketing/B2B/collab/commission-to-promote pitches (a student asking for a referral/group discount to join with friends is "none"), follow/like/subscribe requests, unrelated links or broadcast forwards, crypto/lottery/betting/loan scams, or flirting/sexual/vulgar requests ("xxx", sexual favors/slurs without a refund complaint). "ignore" (any language, incl. Hindi/Hinglish) for meaningless keyboard gibberish (incl. 1-2 random letters with no answer context like "xk", "z"), unrelated foreign-language text, pure compliments with no question ("very nice video", "laajawab performance"), or wrong-recipient/accidental messages ("wrong number", "bhai packet gate pe rakh dena", unrelated order/delivery messages). When genuinely unsure if it could be an enquiry, use "none".
@@ -563,6 +586,8 @@ Return exactly this schema, using null for unknown strings and false for unknown
   "language_unclear": boolean,
   "wants_trust_proof": boolean,
   "wants_schedule_change": boolean,
+  "wants_other_price": boolean,
+  "other_price_amount": number | null,
   "selected_teacher": string | null,
   "selected_days": string | null,
   "selected_package": string | null,
@@ -707,7 +732,7 @@ async def extract_intent_and_state_changes(
             "requests_human_agent", "wants_phone_call", "is_coupon_requested", "is_disinterested",
             "is_complaint_or_refund", "is_out_of_scope", "wants_hr", "wants_stop_messaging", "wants_resend_video", "claims_payment_or_enrollment",
             "cannot_access_classes", "wants_demo", "wants_app_guide", "wants_app_video_guide",
-            "wants_trial_guide", "wants_trial_video_guide", "numbers_not_timing", "time_is_reference_only", "language_unclear", "wants_trust_proof", "wants_schedule_change",
+            "wants_trial_guide", "wants_trial_video_guide", "numbers_not_timing", "time_is_reference_only", "language_unclear", "wants_trust_proof", "wants_schedule_change", "wants_other_price",
         ]:
             val = clean.get(bool_key)
             if isinstance(val, str):
@@ -1398,6 +1423,32 @@ async def extract_intent_and_state_changes(
             clean["timing_selection_attempted"] = True
             clean["customer_intent"] = "QUESTION"
 
+        # "The app shows less", "my friend paid 500", "last price?" is a question about the price: never a refusal, an
+        # off-topic message or a package choice. What a refund demand, opt-out, payment claim, request for a person or an
+        # existing student gets today does not change.
+        if clean["wants_other_price"]:
+            if (is_student_settled or clean["is_complaint_or_refund"] or clean["wants_stop_messaging"]
+                    or clean["claims_payment_or_enrollment"] or clean["requests_human_agent"]
+                    or data.get("customer_intent") == "AGENT_REQUEST"):
+                clean["wants_other_price"] = False
+            else:
+                from src.core.pricing_engine import is_listed_price
+                clean["other_price_is_listed"] = is_listed_price(
+                    clean["other_price_amount"], clean.get("selected_course") or active_cid, clean.get("selected_package"))
+                clean["is_disinterested"] = clean["is_out_of_scope"] = False
+                clean["selected_package"] = None
+                if clean.get("unoffered_type") == "PACKAGE":  # would wipe the package they already chose
+                    clean["unoffered_type"] = clean["unoffered_value"] = None
+                if clean["customer_intent"] in ("DISINTEREST", "COMPLAINT", "OUT_OF_SCOPE", "PACKAGE_SELECTION", "OTHER"):
+                    clean["customer_intent"] = "QUESTION"
+
+        if any(clean.get(k) for k in (  # it also says something real: never noise
+            "wants_stop_messaging", "is_complaint_or_refund", "claims_payment_or_enrollment",
+            "requests_human_agent", "wants_phone_call", "wants_one_on_one", "wants_other_price",
+            "selected_course", "selected_timing", "selected_package", "requests_qr",
+        )):
+            clean["spam_signal"] = "none"
+
         return clean
     except Exception as e:
         print(f"[intent_classifier] Extractor error (falling back to safe defaults): {e}")
@@ -1902,6 +1953,9 @@ def apply_extraction_to_state(state: Dict[str, Any], flags: Dict[str, Any]) -> D
     if flags.get("wants_stop_messaging"):
         new_state["wants_stop_messaging"] = True
 
+    if flags.get("wants_other_price"):  # not a refusal: the refusal engine would hand the chat to an agent
+        new_state["refusal_stage"] = 0
+
     if flags.get("wants_trial"):
         new_state["wants_trial"] = True
     elif flags.get("wants_demo_video") or flags.get("wants_demo"):
@@ -2001,6 +2055,8 @@ def apply_extraction_to_state(state: Dict[str, Any], flags: Dict[str, Any]) -> D
         "wants_stop_messaging": flags.get("wants_stop_messaging", False),
         "wants_one_on_one": flags.get("wants_one_on_one", False),
         "wants_hr": flags.get("wants_hr", False),
+        "wants_other_price": flags.get("wants_other_price", False),
+        "other_price_is_listed": flags.get("other_price_is_listed", False),
         "spam_signal": flags.get("spam_signal", "none"),
         "cannot_access_classes": flags.get("cannot_access_classes", False),
         "paid_change_requested": flags.get("paid_change_requested", False),

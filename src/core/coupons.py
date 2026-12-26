@@ -252,6 +252,14 @@ def build_coupon_context(state: Optional[Dict[str, Any]] = None, course_id: str 
     course_kb = kb_loader.get_course_data(course_id)
     packages = course_kb.get("pricing", {}).get("packages", [])
 
+    if packages and not get_all_coupon_codes(course_id):
+        return "\n".join([
+            "• DISCOUNT POLICY: THIS COURSE HAS NO COUPON CODES.",
+            "  - The offer price applies directly. NEVER mention, promise or invent a coupon code, and never ask the customer to apply one.",
+            "  - If the customer asks for a code, say no code is needed: the offer price is already applied to their payment in this chat.",
+            "  - OFFICIAL PACKAGES:",
+        ] + [f"  • {p.get('duration')}: Regular ₹{p.get('base_price')}, Offer Price ₹{p.get('offer_price')}" for p in packages])
+
     lines = [
         "• DISCOUNT & COUPON POLICY (UNRESTRICTED — SEND ALONG WITH PRICES):",
         "  - Coupon codes are completely open and unrestricted.",
@@ -275,6 +283,8 @@ def format_coupon_unlock_delivery(
     Returns the clean coupon code delivery block to replace [UNLOCK_COUPON]
     when intercepted by the backend.
     """
+    if not get_all_coupon_codes(course_id):
+        return ""
     details = get_coupon_details(package_name, course_id=course_id)
     canonical = normalize_package_name(package_name, course_id=course_id)
     registry = get_coupon_registry(course_id)

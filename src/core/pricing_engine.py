@@ -123,11 +123,12 @@ def get_valid_packages(course_id: Optional[str] = None) -> Dict[str, str]:
 WEEK_PASS = "1 Week Pass"
 WEEK_PASS_PRICE = 50      # final payable, GST included (the ONLY place the price is written: bill, QR, prompts, ad replies read it)
 WEEK_PASS_END_OFFSET = 6  # end_date = start + 6: 7 inclusive days hold each weekday once
-                          # -> exactly 2 classes for day-pair batches (Kathak), 5 for Mon-Fri
+                          # -> exactly 2 classes for day-pair batches (Kathak), 3 for MWF/TTS, 5 for Mon-Fri
 
 
 def week_pass_classes(course_id: Optional[str]) -> int:
-    return 2 if "kathak" in (course_id or "").lower() else 5
+    from src.core.kb_loader import get_course_data
+    return (get_course_data(course_id or "").get("batch_timings") or {}).get("classes_per_week") or 5
 
 
 def _week_pass_package(course_id: str) -> Dict[str, Any]:
@@ -386,6 +387,18 @@ def calculate_exact_fee(course_id: str, duration: str) -> Optional[Dict[str, Any
     }
 
 
+def is_listed_price(amount: Any, course_id: Optional[str], duration: Optional[str] = None) -> bool:
+    """True when `amount` is a price of our own: regular, offer, GST or total, for that package (any package when none is
+    named, any course when none is chosen yet). "The app says 700, why 826?" is our 18% GST, not somebody else's price."""
+    from src.core.kb_loader import get_course_catalog
+    digits = re.sub(r"\D", "", str(amount or "").split(".")[0])  # the classifier may write 700, 700.0 or "₹1,200"
+    courses = [course_id] if course_id else [c.get("id") for c in get_course_catalog()]
+    bills = (calculate_exact_fee(c, d) for c in courses for d in ([duration] if duration else [*get_valid_packages(c), WEEK_PASS]))
+    return bool(digits) and any(
+        int(digits) in (b["base_price"], b["offer_price"], b["gst_amount"], b["final_payable_amount"]) for b in bills if b
+    )
+
+
 def calculate_bill(course_id: str, duration: str) -> Optional[Dict[str, Any]]:
     """Clean alias for calculate_exact_fee."""
     return calculate_exact_fee(course_id, duration)
@@ -420,7 +433,6 @@ def get_course_coupons(course_id: Optional[str] = None) -> Dict[str, Dict[str, A
     from src.core.kb_loader import get_course_data
     data = get_course_data(course_id)
     packages = data.get("pricing", {}).get("packages", [])
-    cid_upper = course_id.upper().replace(" ", "_")
     coupons = {}
     for pkg in packages:
         duration = pkg.get("duration")
@@ -429,7 +441,7 @@ def get_course_coupons(course_id: Optional[str] = None) -> Dict[str, Dict[str, A
         offer = pkg.get("offer_price")
         base = pkg.get("base_price", 0)
         coupons[duration] = {
-            "code": pkg.get("coupon_code") or f"{cid_upper}{offer if offer is not None else base}",
+            "code": pkg.get("coupon_code") or "",  # "" = this course has no codes; never invent one
             "base_price": base,
             "offer_price": offer if offer is not None else base,
             "duration": duration,

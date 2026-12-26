@@ -36,6 +36,7 @@
                 "junior bollywood"
             ],
             "has_full_kb": false,
+            "kb_file": "data/courses/kids_bollywood_dance.json",
             "gst_percentage": 18,
             "description": "Fun, high-energy Bollywood dance sessions designed specifically for kids and young dancers."
         },
@@ -151,7 +152,7 @@
                 "jawline yoga",
                 "anti aging yoga"
             ],
-            "has_full_kb": true,
+            "has_full_kb": false,
             "kb_file": "data/courses/face_yoga.json",
             "gst_percentage": 5,
             "description": "Specialized facial exercises for facial toning, jawline sculpting, and anti-aging wellness."

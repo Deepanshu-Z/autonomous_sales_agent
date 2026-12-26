@@ -1,0 +1,142 @@
+{
+  "course": "ladies_english_spoken",
+  "course_name": "Online Live Interactive Ladies English Spoken",
+  "cadence_description": "30m -> 3h -> 6h (+6h) -> 6h (+6h) -> 6h (+6h final offer extension)",
+  "stages": {
+    "30m": [
+      {
+        "id": "eng_30m_1",
+        "topic": "Everyday English",
+        "message": "Hello! 😊 Sensationz ki Ladies English Spoken live classes mein roz ki baatcheet, vocabulary aur sentence banana sikhaya jaata hai — ghar baithe! 🏠\n\nKya main aapko timing aur fees bata doon?"
+      },
+      {
+        "id": "eng_30m_2",
+        "topic": "6 Live Batches",
+        "message": "Hi! 🌟 English Spoken ke batches hafte mein 3 din hote hain, har class 1 ghante ki:\n\n📅 Mon/Wed/Fri: 12, 4 aur 5 PM\n📅 Tue/Thu/Sat: 12, 1 aur 4 PM\n\nAapke liye kaunsa time convenient rahega?"
+      },
+      {
+        "id": "eng_30m_3",
+        "topic": "Beginners Welcome",
+        "message": "English bolne mein jhijhak hoti hai? Koi baat nahi! 🤗 Beginners bhi join kar sakte hain, pehle se kuch aana zaroori nahi.\n\nAapko dopahar ka batch theek rahega ya shaam ka?"
+      },
+      {
+        "id": "eng_30m_4",
+        "topic": "Real-Life Situations",
+        "message": "Kids ki PTM, restaurant, school ya kitty party — aisi hi roz ki situations par English bolne ki practice hoti hai! 🗣️\n\nKya main aapko course details bhejoon? 😊"
+      },
+      {
+        "id": "eng_30m_5",
+        "topic": "Introduce Yourself",
+        "message": "Apna introduction English mein kaise dein — formal aur informal dono — yeh bhi course mein shamil hai! ✨\n\nKya main batch timings share karoon?"
+      }
+    ],
+    "3h": [
+      {
+        "id": "eng_3h_1",
+        "topic": "Live & Interactive",
+        "message": "Hello! 📱 Yeh classes live aur interactive hoti hain, Sensationz App ke through — kahin se bhi join kar sakte hain.\n\nKya aap timing aur fees dekhna chahenge? 😊"
+      },
+      {
+        "id": "eng_3h_2",
+        "topic": "Meet Your Teachers",
+        "message": "Hi! 👩‍🏫 English Spoken mein Madhumita dopahar ke batches (12 aur 1 PM) aur Garima shaam ke batches (4 aur 5 PM) leti hain.\n\nAapko kaunsa time suit karega?"
+      },
+      {
+        "id": "eng_3h_3",
+        "topic": "Speak Easy Syllabus",
+        "message": "Hamare *Speak Easy* syllabus mein daily phrases, vocabulary, sentence framing aur roz bolne wale idioms shamil hain. 📚\n\nKya main course details aur fees bhejoon?"
+      },
+      {
+        "id": "eng_3h_4",
+        "topic": "Change Timing Once a Month",
+        "message": "Schedule badal jaye toh tension nahi! 🔁 Mahine mein 1 baar batch timing change kar sakte hain.\n\nKya main aapke liye ek slot check karoon? 😊"
+      },
+      {
+        "id": "eng_3h_5",
+        "topic": "3 Days a Week",
+        "message": "Hafte mein sirf 3 din, 1-1 ghanta — ghar ke kaam ke saath bhi aasani se manage ho sakta hai. ⏰\n\nMon/Wed/Fri ya Tue/Thu/Sat — kaunse din theek rahenge?"
+      }
+    ],
+    "6h_step3": [
+      {
+        "id": "eng_6h1_1",
+        "topic": "3 Months at ₹6.7/day",
+        "message": "Hi! 😊 Ladies English Spoken ka 3 Months package ₹600 (+18% GST) mein hai — lagbhag ₹6.7 per day! 🌟\n\nKya main enrollment mein aapki help karoon?"
+      },
+      {
+        "id": "eng_6h1_2",
+        "topic": "1 Month Starter at ₹300",
+        "message": "Pehle try karna chahte hain? 🙌 1 Month package ₹300 (+18% GST) mein hai — lagbhag ₹10 per day.\n\nAapko kaunsa time suit karega?"
+      },
+      {
+        "id": "eng_6h1_3",
+        "topic": "6 Months & 1 Year",
+        "message": "Lambe time tak practice ke liye: 6 Months ₹900 aur 1 Year ₹1,200 (dono +18% GST). 📘\n\nAap kaunsa package prefer karenge?"
+      },
+      {
+        "id": "eng_6h1_4",
+        "topic": "Afternoon Batches",
+        "message": "Dopahar mein thoda free time milta hai? ☀️ 12 PM ka batch Mon/Wed/Fri aur Tue/Thu/Sat dono mein hai, aur 1 PM ka Tue/Thu/Sat mein — Madhumita ke saath.\n\nKaunsa slot theek rahega?"
+      },
+      {
+        "id": "eng_6h1_5",
+        "topic": "Evening Batches",
+        "message": "Shaam ka time better hai? 🌆 4 PM ka batch Mon/Wed/Fri aur Tue/Thu/Sat dono mein hai, aur 5 PM ka Mon/Wed/Fri mein — Garima ke saath.\n\nKaunsa slot theek rahega? 😊"
+      }
+    ],
+    "6h_step4": [
+      {
+        "id": "eng_6h2_1",
+        "topic": "Practice by Speaking",
+        "message": "Hello! 🌟 English bolna practice se aata hai — isliye course mein vocabulary ke saath speaking sessions bhi hain. 🗣️\n\nAap kis batch mein join karna chahenge?"
+      },
+      {
+        "id": "eng_6h2_2",
+        "topic": "Easy Start on the App",
+        "message": "Sensationz App Android aur iPhone dono par available hai. 📲\n\nKya main aapko app download link bhejoon? 🙏"
+      },
+      {
+        "id": "eng_6h2_3",
+        "topic": "1 Month vs 3 Months",
+        "message": "1 Month (₹300 + GST) se start kar sakte hain, ya 3 Months (₹600 + GST) le sakte hain jo per month sasta padta hai! 🌸\n\nKya main payment details share karoon?"
+      },
+      {
+        "id": "eng_6h2_4",
+        "topic": "What You Need",
+        "message": "Class ke liye bas notebook-pen, phone ya laptop aur stable internet chahiye. ✍️\n\nAapke liye kaunsa batch check karoon? 😊"
+      },
+      {
+        "id": "eng_6h2_5",
+        "topic": "Join From Anywhere",
+        "message": "Classes poori tarah online hain — kahin se bhi join kar sakte hain. 🌍\n\nKya main aapko batch timings bhejoon?"
+      }
+    ],
+    "6h_step5_trials": [
+      {
+        "id": "eng_offer_1",
+        "topic": "Friendly Reminder",
+        "message": "Namaste! 🙏 Ladies English Spoken ke liye ek chhota sa reminder. 3 Months package ₹600 (+18% GST) mein hai.\n\nJoin karne ke liye bas *YES* likh dijiye! 😊"
+      },
+      {
+        "id": "eng_offer_2",
+        "topic": "Reply YES to Start",
+        "message": "Hello! 🌸 Agar aap English Spoken classes shuru karna chahte hain, toh 3 Months ₹600 (+18% GST) mein available hai.\n\n*YES* reply karein, hum timing set karne mein help karenge!"
+      },
+      {
+        "id": "eng_offer_3",
+        "topic": "Still Interested?",
+        "message": "Hi! 😊 Kya aap abhi bhi English Spoken classes mein interested hain? 3 Months ka package ₹600 (+18% GST) hai.\n\nHaan toh bas *YES* likh dijiye!"
+      },
+      {
+        "id": "eng_offer_4",
+        "topic": "One Step Left",
+        "message": "Namaste! ✨ English bolne ki practice shuru karne ke liye bas ek batch chunna hai. 3 Months ₹600 (+18% GST).\n\nAage badhne ke liye *YES* reply karein!"
+      },
+      {
+        "id": "eng_offer_5",
+        "topic": "We Are Here to Help",
+        "message": "Hello! 🙏 Fees, timing ya teacher ke baare mein koi sawaal ho toh pooch lijiye. 3 Months package ₹600 (+18% GST) hai.\n\nJoin karna ho toh *YES* likh dijiye! 😊"
+      }
+    ]
+  }
+}

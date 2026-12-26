@@ -114,28 +114,28 @@
     "6h_step5_trials": [
       {
         "id": "fit_offer_1",
-        "topic": "Last Extension — Final Chance",
-        "message": "Namaste! 🙏 Aapka ₹600 / 3-month offer khatam hone wala tha, lekin humne aapke number par ise *aakhri baar* extend kiya hai ⏳\n\nYeh *final chance* hai — iske baad yeh offer hata diya jayega.\n\nClaim karne ke liye bas *YES* likh dijiye! 🔒"
+        "topic": "Friendly Reminder",
+        "message": "Namaste! 🙏 Live Fitness Classes ke liye ek chhota sa reminder — 3 Months package ₹600 (+5% GST) mein hai.\n\nJoin karne ke liye bas *YES* likh dijiye! 😊"
       },
       {
         "id": "fit_offer_2",
-        "topic": "Offer Expiring — Extended One Last Time",
-        "message": "Hello! 💪 Aapke number par jo ₹600 / 3-month offer active tha, woh ab *expire hone ke bilkul kareeb* hai ⏳\n\nHumne ise *last time* ke liye extend kiya hai taaki aap Live Fitness Classes join kar sakein. Iske baad yeh offer wapas nahi milega.\n\nClaim karne ke liye *YES* reply karein! 🔒"
+        "topic": "Reply YES to Start",
+        "message": "Hello! 🌸 Agar aap Live Fitness Classes join karna chahte hain, toh 3 Months package ₹600 (+5% GST) mein hai.\n\n*YES* reply karein, hum timing set karne mein help karenge!"
       },
       {
         "id": "fit_offer_3",
-        "topic": "Final Reminder — Offer Closing Soon",
-        "message": "Hi! 😊 Yeh aapka *aakhri reminder* hai — ₹600 / 3-month offer ab *jaldi hi band* ho raha hai ⏳\n\nAgar aap Live Fitness Classes ka hissa banna chahte hain, toh isse abhi claim kar lijiye, warna yeh offer chala jayega!\n\nBas *YES* likh dijiye 🔒"
+        "topic": "Still Interested?",
+        "message": "Hi! 😊 Kya aap abhi bhi Live Fitness Classes mein interested hain? 3 Months package ₹600 (+5% GST) mein hai.\n\nHaan toh bas *YES* likh dijiye!"
       },
       {
         "id": "fit_offer_4",
-        "topic": "Extended For The Final Time",
-        "message": "Namaste! ✨ Humne aapke liye ₹600 / 3-month offer ko *final baar* extend kiya hai.\n\nYeh aapka *last mauka* hai — iske baad yeh offer hata diya jayega ⏳\n\nLive Fitness Classes mein apni seat pakki karne ke liye abhi *YES* reply karein! 🔒"
+        "topic": "One Step Left",
+        "message": "Namaste! ✨ Live Fitness Classes shuru karne ke liye bas ek batch chunna hai. 3 Months package ₹600 (+5% GST) mein hai.\n\nAage badhne ke liye *YES* reply karein!"
       },
       {
         "id": "fit_offer_5",
-        "topic": "Very Little Time Left",
-        "message": "Hello! 🙏 Bahut kam time bacha hai — aapka ₹600 / 3-month offer *jaldi expire* ho jayega ⏳\n\nAgar Live Fitness Classes join karna chahte hain, toh abhi *YES* likh dijiye. Hum aapka timing aur registration turant set kar denge! 🔒"
+        "topic": "We Are Here to Help",
+        "message": "Hello! 🙏 Fees, timing ya teacher ke baare mein koi sawaal ho toh pooch lijiye. 3 Months package ₹600 (+5% GST) mein hai.\n\nJoin karna ho toh *YES* likh dijiye! 😊"
       }
     ]
   }

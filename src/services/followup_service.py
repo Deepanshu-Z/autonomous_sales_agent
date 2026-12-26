@@ -134,6 +134,10 @@ def _normalize_course_key(course_id: Optional[str]) -> str:
         return "kathak"
     if "fitness" in c:
         return "fitness"
+    if "english" in c:  # before "ladies": Ladies English Spoken is not a dance course
+        return "ladies_english_spoken"
+    if "kid" in c and "dance" in c:  # before ladies_dance: kids dance must not get ladies/16+ follow-ups
+        return "kids_bollywood_dance"
     if any(w in c for w in ["ladies", "bollywood", "dance"]):
         return "ladies_dance"
     return "general"

@@ -1,9 +1,11 @@
 """Self-check: unified spam gate (WA/IG/FB) with zero Telegram.
 - IG/FB: classify_dm_async (lowercased), 2x explicit spam kills, 5x noise kills, 1 ignore + 1 spam safe,
   ad_click skips LLM without marking dm_engaged, greeting leaves streaks unchanged, team hands off without Telegram,
-  paid/QR leads protected, silent_timeout resumes on course message and promotes repeat spammers to kill_ai.
-- WhatsApp: free emoji-only skip (kills at 5, zero LLM call), keeps follow-ups on 'hi', keeps 'team' on KB/RAG path,
-  spam_signal inside the existing extractor skips reply LLM and kills via update_spam_state,
+  paid/QR leads protected, silent_timeout resumes on anything but clear spam and promotes repeat spammers to kill_ai.
+- Silence needs proof (chat_state.stays_silent), all channels: a lead's unclear message is answered and followed up,
+  only clear spam and a stranger's unclear message are not; five unclear ones in a row still switch the AI off.
+- WhatsApp: a stranger's emoji is skipped free (kills at 5, zero LLM call), keeps follow-ups on 'hi', keeps 'team' on KB/RAG path,
+  clear spam from the existing extractor skips the reply LLM and kills via update_spam_state,
   silent_timeout stays muted so AI never talks over Interakt agents.
 - State hygiene: kill_reason survives Redis hash loss, _iso_to_epoch matches Redis int epoch,
   mark_escalated overwrites stale silent_timeout, single-write kill_ai/resume_ai, TTL missing-column cache.
@@ -73,6 +75,7 @@ INTENTS = {
     "Is your page verified? I want to be sure before paying": ("spam", "English"),
     "Superb reel mam, loved the costumes": ("ignore", "English"),
     "asdkjh qwe": ("ignore", "English"),
+    "👍": ("ignore", "English"),
     "UPPER_SPAM": (" Spam ", "English"),
 }
 
@@ -149,12 +152,11 @@ fresh(IG)
 dm(IG, "what are the fees?")
 assert AI_TURNS == ["what are the fees?"] and not muted(IG) and follow_up_due(IG)
 
-# ── 2. IG/FB "hi": one reply, no follow-ups; then silence ────────────────────
+# ── 2. IG/FB stranger's "hi": a reply each time, no follow-ups ───────────────
 fresh(IG)
-dm(IG, "hi")
-assert AI_TURNS == ["hi"] and not muted(IG) and follow_up_due(IG) is None
-dm(IG, "hi")
-assert not (AI_TURNS or SENT) and not muted(IG)
+for _ in range(2):
+    dm(IG, "hi")
+    assert AI_TURNS == ["hi"] and not muted(IG) and follow_up_due(IG) is None
 fresh(IG, course="kathak", history=ASKED)
 dm(IG, "hi")
 assert AI_TURNS == ["hi"] and follow_up_due(IG)
@@ -183,11 +185,13 @@ for emoji in ("🔥🔥", "❤️", "..."):
     fresh(IG)
     dm(IG, emoji)
     assert not (AI_TURNS or SENT or MODEL_CALLS), emoji
+# A lead's unclear messages are answered and followed up; the fifth in a row switches the AI off.
 fresh(IG, course="kathak", history=ASKED)
+for count in range(1, 5):
+    dm(IG, "👍")
+    assert AI_TURNS == ["👍"] and follow_up_due(IG) and cs.get_user_state(IG)["ignored_streak"] == count
 dm(IG, "👍")
-assert AI_TURNS == ["👍"] and len(MODEL_CALLS) == 1
-dm(IG, "👍")
-assert not (AI_TURNS or MODEL_CALLS)
+assert cs.is_ai_killed(IG) and not AI_TURNS
 
 # Uppercase/padded intent label is normalized before checking DM_INTENTS.
 fresh(IG)
@@ -204,6 +208,11 @@ dm(IG, PITCH)
 assert not cs.is_ai_killed(IG) and not AI_TURNS and cs.get_user_state(IG)["spam_streak"] == 1
 dm(IG, PITCH)
 assert cs.is_ai_killed(IG) and not AI_TURNS
+# Someone who came from an ad is a lead, also before naming a course: an unclear answer gets a reply.
+fresh(IG)
+dm(IG, "hi", {"ad_id": "1"})
+dm(IG, "asdkjh qwe")
+assert AI_TURNS == ["asdkjh qwe"] and follow_up_due(IG)
 
 # Engaged lead survives one mislabeled spam line.
 fresh(IG)
@@ -211,13 +220,18 @@ dm(IG, "what are the fees?")
 dm(IG, "Can I follow you for updates about new batches?")
 assert not cs.is_ai_killed(IG) and not muted(IG)
 
-# ── 6. Silent timeout: IG/FB resumes on course (1 LLM call) & promotes spam; WA stays muted ─
+# ── 6. Silent timeout: IG/FB resumes on anything but clear spam (1 LLM call) & promotes spam; WA stays muted ─
+for back in ("what are the fees?", "asdkjh qwe", "hi"):
+    fresh(IG, course="kathak")
+    cs.mark_escalated(IG, reason=cs.SILENT_TIMEOUT_REASON)
+    dm(IG, PITCH)
+    assert not AI_TURNS and muted(IG) and len(MODEL_CALLS) == 1 and cs.get_user_state(IG)["ignored_streak"] == 1
+    dm(IG, back)
+    assert AI_TURNS == [back] and not muted(IG) and len(MODEL_CALLS) == 1, back
 fresh(IG, course="kathak")
 cs.mark_escalated(IG, reason=cs.SILENT_TIMEOUT_REASON)
-dm(IG, "please check my page")
-assert not AI_TURNS and muted(IG) and len(MODEL_CALLS) == 1 and cs.get_user_state(IG)["ignored_streak"] == 1
-dm(IG, "what are the fees?")
-assert AI_TURNS == ["what are the fees?"] and not muted(IG) and len(MODEL_CALLS) == 1
+dm(IG, "mujhe call karo")
+assert SENT == [LINE_HINGLISH] and muted(IG), "asking for a person after going quiet must not meet silence"
 fresh(IG, course="kathak")
 cs.mark_escalated(IG, reason=cs.SILENT_TIMEOUT_REASON)
 for _ in range(5):
@@ -251,6 +265,9 @@ for _ in range(4):
     assert not cs.is_ai_killed(WA)
 dm(WA, "🔥")
 assert cs.is_ai_killed(WA) and not ASSIGNED_WA
+fresh(WA, is_target_ad=True, course="yoga", history=[{"role": "user", "content": "🔥"}, {"role": "assistant", "content": "y"}])
+dm(WA, "👍")
+assert AI_TURNS == ["👍"], "a lead's emoji reaches the AI, also right after another one"
 
 # ── 8. WhatsApp spam_signal inside existing extractor (0 extra LLM calls) ────
 orig_extract = ic.extract_intent_and_state_changes
@@ -260,16 +277,29 @@ async def _fake_wa_extract(text, state=None, history=None):
     return {**ic._empty_flags(), "spam_signal": "ignore" if "alzzzo" in text.lower() else "spam" if "edit your videos" in text.lower() else "none"}
 
 
+PROMPTS = []
+orig_reply_llm = ch._get_reply_llm
+class _FakeReplyLLM:
+    async def ainvoke(self, messages):
+        PROMPTS.append(messages[-1].content)
+        return SimpleNamespace(content=json.dumps({"reply": "Thanks, checking your payment!", "followup": "null"}))
+ch._get_reply_llm = lambda: _FakeReplyLLM()
 ic.extract_intent_and_state_changes = _fake_wa_extract
 fresh(WA, is_target_ad=True)
-res1 = asyncio.run(ch._handle_conversation_turn_unlocked(WA, "alzzzo", []))
-assert res1["status"] == "spam_ignored" and not SENT and cs.get_user_state(WA)["ignored_streak"] == 1, res1
-for _ in range(4):
+asyncio.run(ch._handle_conversation_turn_unlocked(WA, "fees kitni hai", []))
+assert "hard to read" not in PROMPTS[-1]
+for count in range(1, 5):  # unclear: answered (told to work out the meaning), followed up, and still counted
+    SENT.clear()
     res = asyncio.run(ch._handle_conversation_turn_unlocked(WA, "alzzzo", []))
-assert res["status"] == "spam_killed" and cs.is_ai_killed(WA), res
+    assert res["status"] == "answered" and "hard to read" in PROMPTS[-1], res
+    assert SENT == ["Thanks, checking your payment!"], SENT  # and never the word "null" as a second message
+    assert follow_up_due(WA) and cs.get_user_state(WA)["ignored_streak"] == count
+SENT.clear()
+res = asyncio.run(ch._handle_conversation_turn_unlocked(WA, "alzzzo", []))
+assert res["status"] == "spam_killed" and cs.is_ai_killed(WA) and not SENT, res
 fresh(WA, is_target_ad=True)
 res_sp1 = asyncio.run(ch._handle_conversation_turn_unlocked(WA, "I can edit your videos", []))
-assert res_sp1["status"] == "spam_ignored" and not cs.is_ai_killed(WA) and cs.get_user_state(WA)["spam_streak"] == 1
+assert res_sp1["status"] == "spam_ignored" and not SENT and not cs.is_ai_killed(WA) and cs.get_user_state(WA)["spam_streak"] == 1
 res_sp2 = asyncio.run(ch._handle_conversation_turn_unlocked(WA, "I can edit your videos", []))
 assert res_sp2["status"] == "spam_killed" and cs.is_ai_killed(WA)
 
@@ -277,18 +307,14 @@ assert res_sp2["status"] == "spam_killed" and cs.is_ai_killed(WA)
 RECEIPT = "[MEDIA:image]\nHaven't tried super.money yet? Get flat ₹21 https://link.super.money/x"
 async def _spam_labeled_extract(text, state=None, history=None):
     return {**ic._empty_flags(), "spam_signal": "spam"}
-orig_reply_llm = ch._get_reply_llm
-class _FakeReplyLLM:
-    async def ainvoke(self, messages):
-        return SimpleNamespace(content=json.dumps({"reply": "Thanks, checking your payment!"}))
-ch._get_reply_llm = lambda: _FakeReplyLLM()
 ic.extract_intent_and_state_changes = _spam_labeled_extract
 for protected_state in ({"qr_code_sent": True}, {"is_qr_sent": True}, {"payment_status": "PAID"}):
     fresh(IG, **protected_state)
     dm(IG, RECEIPT)
     assert AI_TURNS == [RECEIPT] and not MODEL_CALLS and not cs.get_user_state(IG).get("ignored_streak"), (protected_state, AI_TURNS, MODEL_CALLS)
-    res_p = asyncio.run(ch.handle_incoming_message(RECEIPT, {"phone": WA, **protected_state}, []))
-    assert "spam_signal" not in res_p, (protected_state, res_p)
+    for text in (RECEIPT, "wet place"):  # typed text too: one wrong label must not cost a payment
+        res_p = asyncio.run(ch.handle_incoming_message(text, {"phone": WA, **protected_state}, []))
+        assert res_p["reply"] and "spam_signal" not in res_p, (protected_state, text, res_p)
     res_wa_gate = asyncio.run(tasks._handle_whatsapp_fast_gate(WA, RECEIPT, [], dict(protected_state), False))
     assert res_wa_gate is None, (protected_state, res_wa_gate)
 ch._get_reply_llm = orig_reply_llm
@@ -321,5 +347,5 @@ MODEL_UP[0] = False
 dm(IG, "please check my page")
 assert AI_TURNS == ["please check my page"] and not muted(IG)
 
-print("OK: Telegram removed; IG/FB + WA share update_spam_state; WA skips classify_dm_async and uses "
-      "free emoji skip + extractor spam_signal; silent_timeout safe across channels; state hygiene verified")
+print("OK: Telegram removed; IG/FB + WA share one silence rule and one counter: a lead's unclear message is answered, only clear "
+      "spam and strangers' noise are not; silent_timeout safe across channels; state hygiene verified")

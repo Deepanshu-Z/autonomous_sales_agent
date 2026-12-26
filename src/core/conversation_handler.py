@@ -61,8 +61,8 @@ from src.state.chat_state import (
     clear_escalation_async,
     mark_escalated,
     kill_ai,
+    stays_silent,
     update_spam_state,
-    is_protected_from_agent_assignment,
     arm_followup_timer,
     reset_follow_up_timer,
     phone_concurrency_lock,
@@ -139,6 +139,7 @@ async def handle_incoming_message(
         flags["is_out_of_scope"] = False
         if flags.get("customer_intent") == "OUT_OF_SCOPE":
             flags["customer_intent"] = "OTHER"
+        flags["wants_other_price"] = False  # our own reminder offers extra discounts for the number: thank them for it
 
     # 2. Pure state merge.
     flags["_raw_text"] = user_message  # injected for deterministic language override
@@ -657,24 +658,19 @@ async def handle_incoming_message(
     if flags.get("wants_hr"):
         return {"reply": "", "followup": None, "buttons": [], "new_state": new_state}
 
-    # ── WhatsApp spam / gibberish (zero extra LLM calls): skip reply LLM; caller runs update_spam_state ──
-    # Paid / QR-sent leads sending any [MEDIA:...] (e.g. Paytm/PhonePe/BHIM/super.money receipts with promo captions)
-    # never activate spam detection.
-    is_protected_media = bool(
-        is_protected_from_agent_assignment(new_state)[0] and _MEDIA_TAG.search(user_message or "")
-    )
-    if (
-        not is_meta_user_key(phone_key)
-        and not is_protected_media
-        and flags.get("spam_signal") in ("spam", "ignore")
-        and not any(
-            flags.get(k) for k in (
-                "wants_stop_messaging", "is_complaint_or_refund", "claims_payment_or_enrollment",
-                "requests_human_agent", "wants_phone_call", "wants_one_on_one",
-                "selected_course", "selected_timing", "selected_package", "requests_qr",
-            )
-        )
-    ):
+    # ── "The app shows less" / "my friend paid less" / "last price?": a fixed reply with the support numbers. The AI and its
+    # follow-ups stay on. Our own listed price (the gap is GST) and a repeat within the hour go to the AI: see prompt.py ──
+    # ponytail: a second question in the same message waits for their next one. Upgrade: run the reply LLM after this text.
+    if (flags.get("wants_other_price") and not flags.get("other_price_is_listed")
+            and time.time() - float(new_state.get("other_price_sent_at") or 0) > OTHER_PRICE_COOLDOWN_SEC):
+        new_state["other_price_sent_at"] = int(time.time())
+        price_lang = new_state.get("language") or flags.get("detected_language")
+        other_price_reply = _OTHER_PRICE_REPLY[_kind(price_lang)].format(kb_loader.format_support_executives_display())
+        return {"reply": await _in_customer_language(other_price_reply, price_lang), "followup": None, "buttons": [],
+                "new_state": new_state, "other_price": True}
+
+    # ── WhatsApp clear spam (zero extra LLM calls): skip the reply LLM. An unclear message still gets its normal reply ──
+    if not is_meta_user_key(phone_key) and stays_silent(new_state, flags.get("spam_signal"), is_lead=True):
         return {"reply": "", "followup": None, "buttons": [], "new_state": new_state, "spam_signal": flags["spam_signal"]}
 
     # ── Fast-Path Guardrail (Pillar 2): Intercept Pure Out-of-Scope Queries ───
@@ -761,6 +757,9 @@ async def handle_incoming_message(
     notes = f"\n\n(Reply language: {_reply_lang})" if _reply_lang else ""
     if shared_number:
         notes += "\n\n(The customer just shared their mobile number: thank them and say our counsellor will contact them on it.)"
+    if flags.get("spam_signal") == "ignore":
+        notes += ("\n\n(This message is hard to read. Answer its likeliest meaning in this chat, allowing for typos and words spelt "
+                  "as they sound. If nothing fits, ask one short question.)")
     messages.append(HumanMessage(content=f"{user_message}{notes}"))
 
     llm = _get_reply_llm()
@@ -785,6 +784,8 @@ async def handle_incoming_message(
         if isinstance(parsed, dict):
             main_reply = parsed.get("reply", "") or ""
             followup_msg = parsed.get("followup") or None
+            if str(followup_msg).strip().lower() == "null":  # the model sometimes writes the word: never send it
+                followup_msg = None
             raw_b = parsed.get("buttons")
             buttons = [str(b).strip() for b in raw_b if str(b).strip()] if isinstance(raw_b, list) else []
     except Exception as exc:
@@ -1228,6 +1229,23 @@ _HR_REPLY = {
     "english": "For jobs, teaching opportunities or any HR matter, please contact our HR team directly: {} 🙏",
     "hinglish": "Job, teaching opportunity ya kisi bhi HR matter ke liye aap hamari HR team se directly contact karein: {} 🙏",
     "hindi": "नौकरी, पढ़ाने के अवसर या किसी भी HR मामले के लिए कृपया हमारी HR टीम से सीधे संपर्क करें: {} 🙏",
+}
+
+
+OTHER_PRICE_COOLDOWN_SEC = 3600  # same: asked again within the hour, the AI answers without repeating the numbers
+_OTHER_PRICE_REPLY = {
+    "english": ("As an AI assistant, I don't have any information about this price or offer. 🙏 "
+                "It may be valid only for our existing clients.\n\n"
+                "For extra offers, you can contact our support team:\n{}\n\n"
+                "For anything about the classes, timings or batches, I'm right here 😊"),
+    "hinglish": ("Is price ya offer ke baare mein mere (AI assistant) paas koi jaankari nahi hai. 🙏 "
+                 "Ho sakta hai ye offer sirf hamare existing clients ke liye valid ho.\n\n"
+                 "Extra offers ke liye aap hamari support team se contact kar sakte hain:\n{}\n\n"
+                 "Class, timing ya batch ke baare mein kuch bhi poochna ho, toh main yahin hoon 😊"),
+    "hindi": ("इस कीमत या ऑफर के बारे में मेरे (AI असिस्टेंट) पास कोई जानकारी नहीं है। 🙏 "
+              "हो सकता है यह ऑफर सिर्फ हमारे मौजूदा क्लाइंट्स के लिए मान्य हो।\n\n"
+              "अतिरिक्त ऑफर्स के लिए आप हमारी सपोर्ट टीम से संपर्क कर सकते हैं:\n{}\n\n"
+              "क्लास, टाइमिंग या बैच के बारे में कुछ भी पूछना हो, तो मैं यहीं हूँ 😊"),
 }
 
 
@@ -2096,7 +2114,7 @@ async def _handle_conversation_turn_unlocked(
     # ── Instant Direct Escalation on Agent Button tap ────────────────────────
     from src.core import language_loader
     all_agent_labels = language_loader.get_all_agent_buttons()
-    if cmd in all_agent_labels or cmd in ["agent", "human"]:
+    if cmd in all_agent_labels or cmd in ["agent", "human", "support"]:
         escalation_reply = (
             "Aapki query/request humari support team tak pahunch gayi hai. "
             "Hamara ek team member aapke saath jald hi connect karega. 😊\n\n"
@@ -2125,28 +2143,30 @@ async def _handle_conversation_turn_unlocked(
     new_state = result.get("new_state", state)
     last_turn = new_state.get("_last_turn", {})
 
-    if result.get("spam_signal"):  # WhatsApp spam / gibberish flagged by the extractor (no extra LLM call)
-        why, changed = update_spam_state(new_state, result["spam_signal"])
+    if not is_meta_user_key(phone) and not last_turn.get("wants_hr"):
+        # A genuine WhatsApp turn resets the streaks and marks dm_engaged; spam and unclear ones count, also when answered.
+        signal = last_turn.get("spam_signal", "none")
+        why, changed = update_spam_state(new_state, "course" if signal == "none" else signal)
         if why:
             await asyncio.to_thread(kill_ai, phone, "auto: spam")
             print(f"[conversation_handler] {phone}: Spam AI switched off ({why})")
             return {"status": "spam_killed", "reply": ""}
-        if changed:
-            await save_user_state_async(phone, new_state)
-        print(f"[conversation_handler] {phone}: Spam/noise suppressed ({result['spam_signal']}, streak={new_state.get('ignored_streak')})")
-        return {"status": "spam_ignored", "reply": ""}
-    elif not is_meta_user_key(phone) and not last_turn.get("wants_hr"):
-        # Genuine WhatsApp turn resets spam/noise streaks and marks dm_engaged.
-        update_spam_state(new_state, "course")
+        if result.get("spam_signal"):
+            if changed:
+                await save_user_state_async(phone, new_state)
+            print(f"[conversation_handler] {phone}: Clear spam, no reply (streak={new_state.get('ignored_streak')})")
+            return {"status": "spam_ignored", "reply": ""}
 
-    if result.get("number_only"):  # an Instagram / Facebook lead sent just their mobile number: fixed reply, nothing else
+    # An Instagram / Facebook lead sent just their mobile number, or somebody asked about another price: fixed reply, nothing else
+    if result.get("number_only") or result.get("other_price"):
         reply = _format_for_whatsapp(reply_text)
         await send_text_message_async(phone, reply)
         await save_message_async(phone, "assistant", reply, response_time_sec=round(time.time() - start_time, 2))
         asyncio.create_task(log_message_async(phone, "ai", reply))
-        arm_followup_timer(new_state, topic=text_clean)
+        if result.get("number_only") or not new_state.get("payment_claimed"):  # "I paid" leads: no follow-ups, as on every other turn
+            arm_followup_timer(new_state, topic=text_clean)
         await save_user_state_async(phone, new_state)
-        return {"status": "number_saved", "reply": reply}
+        return {"status": "number_saved" if result.get("number_only") else "other_price", "reply": reply}
 
     # ── 1-on-1 / private session request: share Customer Support numbers, then stop the bot and its follow-ups ──
     # Before the agent handoff, so "1-on-1 chahiye, kisi se baat karao" gets the numbers, not an Interakt agent.

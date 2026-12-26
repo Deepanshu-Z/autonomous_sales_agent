@@ -253,10 +253,10 @@ SCENARIOS = [
     S("8. An existing student needs a person: the team is told, the AI mutes", [
         T("I joined your kathak class last month, I haven't got the class link today", "team", "HANDOFF"),
     ], followups="none"),
-    S("9. Only a hello: one reply, no follow-ups, never switched off", [
+    S("9. Only a hello: a reply each time, no follow-ups, never switched off", [
         T("Hey there", "greeting", "REPLIED"),
-        T("Hey there", "greeting", "SILENT"),
-        T("Hey there", "greeting", "SILENT"),
+        T("Hey there", "greeting", "REPLIED"),
+        T("Hey there", "greeting", "REPLIED"),
     ], followups="none"),
     S("10. Compliments and noise: 4 are tolerated, the 5th switches the AI off", [
         T("Superb reel mam, loved the costumes", "ignore", "SILENT"),
@@ -265,20 +265,20 @@ SCENARIOS = [
         T("asdfgh", "ignore", "SILENT"),
         T("Loved the event", "ignore", "KILLED"),
     ], followups="none"),
-    S("10b. The same noise with one real question in the middle: never switched off", [
+    S("10b. The same noise with one real question in the middle: a lead from then on, so answered, never switched off", [
         T("Superb reel mam, loved the costumes", "ignore", "SILENT"),
         T("Amazing performance!", "ignore", "SILENT"),
         T("Yoga ki fees kitni hai?", "course", "REPLIED", lang="Hinglish"),
-        T("Bahut sundar video hai", "ignore", "SILENT", lang="Hinglish"),
-        T("asdfgh", "ignore", "SILENT"),
-        T("Loved the event", "ignore", "SILENT"),
-        T("Thank you so much", "ignore", "SILENT"),
+        T("Bahut sundar video hai", "ignore", "REPLIED", lang="Hinglish"),
+        T("asdfgh", "ignore", "REPLIED"),
+        T("Loved the event", "ignore", "REPLIED"),
+        T("Thank you so much", "ignore", "REPLIED"),
     ]),
-    S("11. A paid student sending promo-looking text is never switched off", [
-        T("Please like and share my video", "spam", "SILENT") for _ in range(6)
+    S("11. A paid student sending promo-looking text is always answered, never switched off", [
+        T("Please like and share my video", "spam", "REPLIED") for _ in range(6)
     ], state={"payment_status": "PAID", "stage": "ENROLLED", "course": "kathak"}),
-    S("12. A lead who was sent a payment QR is never switched off", [
-        T("Please like and share my video", "spam", "SILENT") for _ in range(6)
+    S("12. A lead who was sent a payment QR is always answered, never switched off", [
+        T("Please like and share my video", "spam", "REPLIED") for _ in range(6)
     ], state={"qr_code_sent": True, "course": "kathak"}),
     S("13. WhatsApp is untouched: the same pitch gets the normal AI answer, no gate, no classifier call", [
         T(PITCH, "spam", "REPLIED"),
@@ -458,7 +458,7 @@ async def main():
 
 # ── 1000 DMs: every message of scripts/dm_cases.py as a lead's FIRST message and again in the MIDDLE of a chat ─────────
 WANT = {"R": {"REPLIED"}, "O": {"REPLIED", "SILENT"}, "T": {"HANDOFF"}, "H": {"HR"}, "G": {"REPLIED"},
-        "S": {"KILLED", "SILENT"}, "N": {"SILENT"}}  # what the BUSINESS wants for each kind of sender
+        "S": {"KILLED", "SILENT"}, "N": {"SILENT"}}  # what the BUSINESS wants for each kind of sender (a lead's noise: a reply)
 EXPECT = {"course": {"REPLIED"}, "greeting": {"REPLIED"}, "team": {"HANDOFF"}, "hr": {"HR"}, "ignore": {"SILENT"}}  # label -> rule
 
 
@@ -473,6 +473,8 @@ def rule_says(case, position, label):
         return {"SILENT"}  # only emoji, and no chat yet: no model asked
     if label == "spam":
         return {"KILLED"} if position == "first" else {"SILENT"}  # a lead who already asked is never switched off for one spam line
+    if label == "ignore" and position == "mid":
+        return {"REPLIED"}  # from a lead, "ignore" only means unclear
     return EXPECT[label]
 
 
@@ -515,7 +517,8 @@ async def run_thousand():
         for truth in "ROTHGSN":
             sub = [r for r in part if r["truth"] == truth]
             if sub:
-                good = sum(r["outcome"] in WANT[truth] for r in sub)
+                want = {"REPLIED"} if (truth, pos) == ("N", "mid") else WANT[truth]
+                good = sum(r["outcome"] in want for r in sub)
                 print(f"{names[truth]:<22}{len(sub):>5}" + "".join(f"{sum(r['outcome'] == c for r in sub):>10}" for c in cols) + f"   {good}/{len(sub)}")
         off_rule = [r for r in part if r["outcome"] not in r["rule"]]
         print(f"bot did what the rules say for the label: {len(part) - len(off_rule)}/{len(part)}")

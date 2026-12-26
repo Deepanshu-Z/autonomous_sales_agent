@@ -1,0 +1,213 @@
+{
+  "_meta": {
+    "version": "1.0",
+    "course": "kids_bollywood_dance",
+    "document_status": "active",
+    "language_support": ["en", "hi"],
+    "last_updated": "2026",
+    "note": "Course-specific data only. Organization, access platforms, universal payment/policy/support/AI-rule fields are merged in from global.json by kb_loader — do not re-add them here. No coupon codes configured (coupon_code null): Flash Sale offer prices apply directly. Confirm class_days (assumed Mon-Fri), Kanchan Sharma's experience/bio, and 5 Years base_price if different."
+  },
+  "course_overview": {
+    "name": "Online Live Interactive Kids Bollywood Dance (Freestyle)",
+    "mode": "Online Only",
+    "platform": "Sensationz App",
+    "class_format": "Live and interactive",
+    "class_days": "Monday to Friday (5 days per week)",
+    "weekend_classes": false,
+    "session_duration_minutes": 60,
+    "minimum_age_years": 2.5,
+    "maximum_age_years": 13,
+    "prior_experience_required": false,
+    "batch_size_range": "30 to 45 students",
+    "class_language": ["English", "Hindi"],
+    "all_teachers_female": true,
+    "suitable_for": [
+      "Kids ages 2.5 to 13 years",
+      "Beginners",
+      "Intermediate learners"
+    ],
+    "duration_options": ["1 Month", "3 Months", "6 Months", "1 Year", "5 Years"],
+    "available_from_anywhere": true,
+    "recordings_available": true,
+    "recordings_note": "Recordings of the class are provided daily, after each class.",
+    "certificate_provided": false,
+    "important_note": "Physical branches are office addresses only. Online Kids Bollywood Dance (Freestyle) classes are accessible from anywhere worldwide. Batches are age-specific."
+  },
+  "pricing": {
+    "currency": "INR",
+    "gst_included_in_listed_price": false,
+    "gst_percentage": 18,
+    "gst_added_at": "Checkout",
+    "offer_mechanism": "Flash Sale offer prices apply directly (18% GST added at checkout)",
+    "beginner_recommendation": "1 Month package",
+    "packages": [
+      {
+        "duration": "1 Month",
+        "duration_code": "1M",
+        "base_price": 500,
+        "offer_price": 300,
+        "gst_slab": "18%",
+        "coupon_code": null,
+        "gst_on_offer": 54,
+        "total_with_gst_offer": 354,
+        "per_day_offer": "Rs.10/day"
+      },
+      {
+        "duration": "3 Months",
+        "duration_code": "3M",
+        "base_price": 1200,
+        "offer_price": 600,
+        "gst_slab": "18%",
+        "coupon_code": null,
+        "gst_on_offer": 108,
+        "total_with_gst_offer": 708,
+        "per_day_offer": "Rs.6.7/day"
+      },
+      {
+        "duration": "6 Months",
+        "duration_code": "6M",
+        "base_price": 2100,
+        "offer_price": 900,
+        "gst_slab": "18%",
+        "coupon_code": null,
+        "gst_on_offer": 162,
+        "total_with_gst_offer": 1062,
+        "per_day_offer": "Rs.5/day"
+      },
+      {
+        "duration": "1 Year",
+        "duration_code": "1Y",
+        "base_price": 3500,
+        "offer_price": 1200,
+        "gst_slab": "18%",
+        "coupon_code": null,
+        "gst_on_offer": 216,
+        "total_with_gst_offer": 1416,
+        "per_day_offer": "Rs.3.3/day"
+      },
+      {
+        "duration": "5 Years",
+        "duration_code": "5Y",
+        "base_price": 2500,
+        "offer_price": 2500,
+        "gst_slab": "18%",
+        "coupon_code": null,
+        "gst_on_offer": 450,
+        "total_with_gst_offer": 2950,
+        "per_day_offer": "Rs.1.4/day"
+      }
+    ],
+    "note": "18% GST is applicable at checkout; listed prices are exclusive of 18% GST."
+  },
+  "batch_timings": {
+    "total_batches": 3,
+    "flexibility_at_enrollment": "Batch timing can be changed once a month",
+    "classes_per_day": 1,
+    "selection_note": "Always display each batch's age_group alongside its timing. At 6:00 PM to 7:00 PM there are TWO separate age-specific batches: Kanchan Sharma (2.5-5+ years) and Gresi Gurung (7-13 years) — always mention the age group next to each teacher when asking the parent to choose. If the parent shares their child's age, recommend only the matching batch(es) (note that age 5 fits both 5-6 PM with Gresi and 6-7 PM with Kanchan; ages 7-10 fit both 5-6 PM and 6-7 PM with Gresi). If a parent picks a batch outside their child's stated age range, gently point it out and suggest the matching batch. If a parent picks a timing without mentioning age, proceed normally without forcing an age question.",
+    "batches": [
+      {
+        "slot": "Evening",
+        "days": "Monday to Friday",
+        "time_24h": "17:00-18:00",
+        "time_12h": "5:00 PM to 6:00 PM",
+        "age_group": "5-10 years",
+        "instructors": ["Gresi Gurung"]
+      },
+      {
+        "slot": "Evening",
+        "days": "Monday to Friday",
+        "time_24h": "18:00-19:00",
+        "time_12h": "6:00 PM to 7:00 PM",
+        "age_group": "2.5-5+ years",
+        "instructors": ["Kanchan Sharma"]
+      },
+      {
+        "slot": "Evening",
+        "days": "Monday to Friday",
+        "time_24h": "18:00-19:00",
+        "time_12h": "6:00 PM to 7:00 PM",
+        "age_group": "7-13 years",
+        "instructors": ["Gresi Gurung"]
+      }
+    ],
+    "earliest_batch": "5:00 PM to 6:00 PM",
+    "latest_batch": "6:00 PM to 7:00 PM"
+  },
+  "teachers": [
+    {
+      "name": "Gresi Gurung",
+      "experience_years": "4+",
+      "certifications": ["Certified Dance Instructor"],
+      "specialization": [
+        "Bollywood Dance",
+        "Beginner-friendly dance training",
+        "Rhythm, expressions and coordination"
+      ],
+      "with_sensationz": "1+ year",
+      "profile_highlights": [
+        "Passionate and energetic Bollywood dance instructor",
+        "Specializes in beginner-friendly dance training",
+        "Teaches choreography through simple, step-by-step guidance",
+        "Creates a fun, interactive and comfortable learning environment",
+        "Helps beginners build confidence and enjoy their dance journey"
+      ],
+      "assigned_batches": [
+        "5:00 PM to 6:00 PM",
+        "6:00 PM to 7:00 PM"
+      ],
+      "demo_video": "https://youtube.com/shorts/Uznv_BbZL7k?si=TbW1F6XvFQilvMCo"
+    },
+    {
+      "name": "Kanchan Sharma",
+      "experience_years": null,
+      "certifications": [],
+      "specialization": [
+        "Kids Bollywood Dance (Freestyle)"
+      ],
+      "assigned_batches": [
+        "6:00 PM to 7:00 PM"
+      ],
+      "demo_video": "https://youtube.com/shorts/jD2Cn7Ac2zI?si=gYt3m6vDarLOPXqJ"
+    }
+  ],
+  "syllabus": {
+    "learning_format": "Weekly song-based Bollywood (Freestyle) choreography",
+    "structure_note": "Age-appropriate, step-by-step Bollywood (Freestyle) dance choreography taught in fun, interactive live sessions.",
+    "skills_practised": [
+      "Bollywood (Freestyle) choreography",
+      "Rhythm and coordination",
+      "Expressions",
+      "Confidence and stage presence"
+    ]
+  },
+  "course_benefits": {
+    "focus_areas": [
+      "Fun, energetic Bollywood (Freestyle) choreography designed for kids",
+      "Builds rhythm, coordination, confidence and stage presence",
+      "Age-specific batches so kids learn comfortably with peers",
+      "Daily live interactive sessions with class recordings provided"
+    ],
+    "disclaimer": "These are course focus areas, not guarantees of performance level or outcome."
+  },
+  "what_to_keep_ready": [
+    "Comfortable dance wear",
+    "Water bottle",
+    "Stable internet connection",
+    "Open space to move freely"
+  ],
+  "demo_videos": {
+    "Gresi Gurung": "https://youtube.com/shorts/Uznv_BbZL7k?si=TbW1F6XvFQilvMCo",
+    "Kanchan Sharma": "https://youtube.com/shorts/jD2Cn7Ac2zI?si=gYt3m6vDarLOPXqJ"
+  },
+  "enrollment": {
+    "batches_start": "Ongoing — enroll anytime"
+  },
+  "not_offered": {
+    "other": [
+      "Course completion certificate",
+      "1-on-1 private classes",
+      "Offline studio classes",
+      "Refunds"
+    ]
+  }
+}

@@ -193,7 +193,8 @@
         "Experience in dance and cultural events",
         "Passionate about choreography and performance"
       ],
-      "assigned_batches": ["1:00 PM to 2:00 PM"]
+      "assigned_batches": ["1:00 PM to 2:00 PM"],
+      "demo_video": "https://www.instagram.com/reel/Dfj5-VQARlY/"
     },
     {
       "name": "Gresi Gurung",
@@ -272,6 +273,7 @@
   ],
   "demo_videos": {
       "Aditi Vyas": "https://www.instagram.com/reel/DcgMu1kQDeJ/?stkn=MXVxa3g0cTB0dXF4bw==",
+      "Lokesh Kumar": "https://www.instagram.com/reel/Dfj5-VQARlY/",
       "Gresi Gurung": "https://www.instagram.com/reel/Dca-An0FgIR/?stkn=MXA2eGNlejdzb213Nw==",
       "Mansi Pal": "https://www.instagram.com/reel/DdL2ZOcjhmQ/?stkn=c2FnczgzMWQ0eno4"
   },

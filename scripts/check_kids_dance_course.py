@@ -14,6 +14,7 @@ from src.core.helpers.schedule_engine import (
     format_teacher_batch_schedule,
     get_available_timings,
 )
+from src.core.helpers.slot_engine import evaluate_enrollment_slots, slot_question
 from src.services import followup_service as fs
 
 entry = kb_loader.get_catalog_entry("kids_bollywood_dance")
@@ -23,8 +24,8 @@ data = kb_loader.get_course_data("kids_bollywood_dance")
 assert data["course_overview"]["recordings_available"] is True
 assert data["course_overview"]["certificate_provided"] is False
 
-# pricing: offer + 18% GST = total (all 5 Flash Sale packages incl. 5 Years)
-for dur, off in [("1 Month", 300), ("3 Months", 600), ("6 Months", 900), ("1 Year", 1200), ("5 Years", 2500)]:
+# pricing: offer + 18% GST = total (all 4 Flash Sale packages)
+for dur, off in [("1 Month", 300), ("3 Months", 600), ("6 Months", 900), ("1 Year", 1200)]:
     p = pe.get_package_by_duration("kids_bollywood_dance", dur)
     assert p and p["offer_price"] == off, dur
     assert p["gst_on_offer"] == off * 18 // 100 and p["total_with_gst_offer"] == off + p["gst_on_offer"], dur
@@ -48,6 +49,11 @@ for age in ("5-10 years", "2.5-5+ years", "7-13 years"):
 assert pe.get_teachers_for_slot("kids_bollywood_dance", "5 PM") == ["Gresi Gurung"]
 assert pe.get_teachers_for_slot("kids_bollywood_dance", "6 PM") == ["Kanchan Sharma", "Gresi Gurung"]
 assert not pe.find_matching_batches("kids_bollywood_dance", "7 PM")
+assert "5 Years" not in pe.get_valid_packages("kids_bollywood_dance")
+
+# the 6 PM teacher question shows each teacher's age group; other courses are unchanged
+q = slot_question(evaluate_enrollment_slots({"course": "kids_bollywood_dance", "timing": "6:00 PM to 7:00 PM"}))
+assert "Kanchan Sharma (2.5-5+ years)" in q and "Gresi Gurung (7-13 years)" in q, q
 
 
 import re

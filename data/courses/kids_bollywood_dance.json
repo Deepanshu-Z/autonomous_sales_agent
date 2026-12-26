@@ -5,7 +5,7 @@
     "document_status": "active",
     "language_support": ["en", "hi"],
     "last_updated": "2026",
-    "note": "Course-specific data only. Organization, access platforms, universal payment/policy/support/AI-rule fields are merged in from global.json by kb_loader — do not re-add them here. No coupon codes configured (coupon_code null): Flash Sale offer prices apply directly. Confirm class_days (assumed Mon-Fri), Kanchan Sharma's experience/bio, and 5 Years base_price if different."
+    "note": "Course-specific data only. Organization, access platforms, universal payment/policy/support/AI-rule fields are merged in from global.json by kb_loader — do not re-add them here. No coupon codes configured (coupon_code null): Flash Sale offer prices apply directly. Pending: Kanchan Sharma's experience/bio."
   },
   "course_overview": {
     "name": "Online Live Interactive Kids Bollywood Dance (Freestyle)",
@@ -26,7 +26,7 @@
       "Beginners",
       "Intermediate learners"
     ],
-    "duration_options": ["1 Month", "3 Months", "6 Months", "1 Year", "5 Years"],
+    "duration_options": ["1 Month", "3 Months", "6 Months", "1 Year"],
     "available_from_anywhere": true,
     "recordings_available": true,
     "recordings_note": "Recordings of the class are provided daily, after each class.",
@@ -84,17 +84,6 @@
         "gst_on_offer": 216,
         "total_with_gst_offer": 1416,
         "per_day_offer": "Rs.3.3/day"
-      },
-      {
-        "duration": "5 Years",
-        "duration_code": "5Y",
-        "base_price": 2500,
-        "offer_price": 2500,
-        "gst_slab": "18%",
-        "coupon_code": null,
-        "gst_on_offer": 450,
-        "total_with_gst_offer": 2950,
-        "per_day_offer": "Rs.1.4/day"
       }
     ],
     "note": "18% GST is applicable at checkout; listed prices are exclusive of 18% GST."

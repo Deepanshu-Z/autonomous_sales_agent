@@ -35,7 +35,7 @@
                 "bachon ka dance",
                 "junior bollywood"
             ],
-            "has_full_kb": false,
+            "has_full_kb": true,
             "kb_file": "data/courses/kids_bollywood_dance.json",
             "gst_percentage": 18,
             "description": "Fun, high-energy Bollywood dance sessions designed specifically for kids and young dancers."

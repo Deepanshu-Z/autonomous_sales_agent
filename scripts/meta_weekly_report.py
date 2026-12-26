@@ -7,7 +7,8 @@ Run:  python scripts/meta_weekly_report.py            (or --days 14)
 Lead     first ever message that day (someone who wrote before is not a new lead).
 Spam     never paid / got a QR, and: asked about a job (we sent the HR number), was switched off as "auto: spam",
          only ever sent emoji, or the bot only ever saw spam / noise from them.
-Ghosted  not spam, no QR, wrote once, we answered, never wrote again.
+Non-course enquiry  not spam, no QR, only ever sent a reel / post / photo / other media, never any text.
+Ghosted  none of the above, wrote once, we answered, never wrote again.
 QRs and payments are counted on the day they happened, whichever day the lead arrived. Percentages are of that day's leads.
 """
 import argparse
@@ -34,7 +35,7 @@ def ist_day(value):
 
 
 def classify(messages, state, has_qr, hr_digits):
-    """'hiring' | 'spam' | 'ghosted' | 'active' for one lead."""
+    """'hiring' | 'spam' | 'non_course' | 'ghosted' | 'active' for one lead."""
     if has_qr or state.get("is_qr_sent") or "PAY:PAID" in str(state.get("last_topic") or ""):
         return "active"
     theirs = [m["message"] for m in messages if m["role"] == "user"]
@@ -45,6 +46,8 @@ def classify(messages, state, has_qr, hr_digits):
     if (state.get("kill_reason") == "auto: spam" or (noise and not state.get("dm_engaged"))
             or not any(c.isalnum() for text in theirs for c in text)):
         return "spam"
+    if not any(re.sub(r"\[MEDIA:\w+\]", "", text).strip() for text in theirs):
+        return "non_course"
     return "ghosted" if len(theirs) == 1 and ours else "active"
 
 
@@ -70,14 +73,14 @@ def build(days, messages, old_leads, states, qrs, payments, hr_digits):
 def render(days, table):
     def row(label, c):
         pct = lambda n: f"{100 * n / c['leads']:.1f}% ({n})" if c["leads"] else "-"
-        return (f"| {label} | {c['leads']} | {c['qrs']} | {c['payments']} | ₹{c['revenue']:,.0f} | {pct(c['ghosted'])} "
+        return (f"| {label} | {c['leads']} | {c['qrs']} | {c['payments']} | ₹{c['revenue']:,.0f} | {pct(c['non_course'])} | {pct(c['ghosted'])} "
                 f"| {pct(c['spam'] + c['hiring'])} | {c['hiring']} | {c['spam']} |")
 
     out = [f"# Instagram + Facebook report: {days[0]:%d %b} to {days[-1]:%d %b %Y} (IST)"]
     for title, prefixes in [("Both", list(CHANNELS)), *((name, [p]) for p, name in CHANNELS.items())]:
         out += ["", f"## {title}", "",
-                "| Day | Total leads | QR generated | Payments | Amount | Ghosting % | Spam % | of which hiring | of which spam/emoji |",
-                "|---|---|---|---|---|---|---|---|---|"]
+                "| Day | Total leads | QR generated | Payments | Amount | Non-course enquiry % | Ghosting % | Spam % | of which hiring | of which spam/emoji |",
+                "|---|---|---|---|---|---|---|---|---|---|"]
         total = Counter()
         for day in days:
             cell = sum((table[p, day] for p in prefixes), Counter())
@@ -150,15 +153,17 @@ def check():
         chat("ig_ghost", (u, "Yoga fees?"), (a, "Hi")) + chat("ig_active", (u, "Hi"), (a, "Hi"), (u, "7pm"))
         + chat("ig_job", (u, "any vacancy"), (a, "HR: +91 96256 20061")) + chat("ig_emoji", (u, "🔥🔥"))
         + chat("ig_promo", (u, "follow me")) + chat("ig_killed", (u, "a"), (u, "b"))
+        + chat("ig_reel", (u, "[MEDIA:ig_reel]"), (a, "x"), (u, "[MEDIA:ig_post]\n[MEDIA:ig_post]"))
+        + chat("ig_reel_text", (u, "[MEDIA:ig_reel]\nfees?"), (a, "x"))
         + chat("ig_old", (u, "back again")) + chat("ig_unanswered", (u, "price?"))
         + chat("fb_buyer", (u, "Send QR"), (a, "[IMAGE]")) + chat("fb_engaged", (u, "ok"), (a, "x"), (u, "👍")))
     states = {"ig_promo": {"spam_streak": 1, "dm_engaged": False}, "ig_killed": {"kill_reason": "auto: spam"},
               "fb_engaged": {"ignored_streak": 1, "dm_engaged": True}}
     table = build([day], messages, {"ig_old"}, states, [("fb_buyer", epoch)], [("fb_buyer", epoch, 499.0)], "919625620061")
-    assert table["ig_", day] == Counter(leads=7, ghosted=1, active=2, hiring=1, spam=3), table["ig_", day]
+    assert table["ig_", day] == Counter(leads=9, non_course=1, ghosted=2, active=2, hiring=1, spam=3), table["ig_", day]
     assert table["fb_", day] == Counter(leads=2, active=2, qrs=1, payments=1, revenue=499), table["fb_", day]
     report = render([day], table)
-    assert "| Sun 20 Dec | 9 | 1 | 1 | ₹499 | 11.1% (1) | 44.4% (4) | 1 | 3 |" in report, report
+    assert "| Sun 20 Dec | 11 | 1 | 1 | ₹499 | 9.1% (1) | 18.2% (2) | 36.4% (4) | 1 | 3 |" in report, report
     print(report + "\n\nAll checks passed (made-up data).")
 
 

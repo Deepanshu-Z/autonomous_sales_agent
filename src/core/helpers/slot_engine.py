@@ -253,7 +253,10 @@ def slot_question(slot_eval: Dict[str, Any], language: Optional[str] = None) -> 
     if slot == "TIMING":
         return "Which batch timing suits your daily routine best? 😊" if en else "Aap kaunsa batch timing select karna chahenge? 😊"
     if slot == "TEACHER":
-        names = slot_eval.get("available_teachers_for_timing") or []
+        # Age-specific batches (Kids Dance 6 PM): show each teacher's age group so the parent picks the right one.
+        ages = {t: b["age_group"] for b in get_available_timings(slot_eval.get("course_id"))
+                if b.get("age_group") and b["time_12h"] == slot_eval.get("timing_str") for t in b["instructors"]}
+        names = [f"{t} ({ages[t]})" if t in ages else t for t in slot_eval.get("available_teachers_for_timing") or []]
         opts = (" or " if en else " ya ").join(names)
         if en:
             return f"Which instructor would you like to learn with{' — ' + opts if opts else ''}? 😊"
